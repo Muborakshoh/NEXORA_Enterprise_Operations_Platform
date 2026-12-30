@@ -1,11 +1,11 @@
 # NEXORA Backend - Laravel API
 
-Backend для NEXORA - Enterprise Operations & Intelligence Platform, построенный на PHP 8.4+ и Laravel 11.
+Backend для NEXORA - Enterprise Operations & Intelligence Platform, построенный на PHP 8.4+ и Laravel 12.
 
 ## 🚀 Технологии
 
 - **PHP 8.4+**
-- **Laravel 11**
+- **Laravel 12**
 - **PostgreSQL 16**
 - **Redis**
 - **RabbitMQ**
