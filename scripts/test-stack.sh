@@ -19,7 +19,7 @@ finish() {
   local status=$?
   [ "$status" = 0 ] || "${COMPOSE[@]}" logs --tail 40 || true
   "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
-  rm -f "$ENV_FILE"
+  rm -f "$ENV_FILE" "${BACKUP:-}"
   exit "$status"
 }
 trap finish EXIT
@@ -63,6 +63,15 @@ published=$("${COMPOSE[@]}" ps -q | xargs docker inspect -f '{{range $port, $to 
 step "Browser tests"
 export E2E_BASE_URL="http://localhost:$PORT"
 npx playwright test "$@"
+
+step "A backup can be restored"
+BACKUP=$(mktemp)
+rows() { "${COMPOSE[@]}" exec -T postgres psql -U nexora -tAc 'select (select count(*) from users), (select count(*) from audit_logs), (select count(*) from analytics_reports)'; }
+before=$(rows)
+[ "${before%%|*}" -gt 0 ] || fail "there is nothing to back up"
+"${COMPOSE[@]}" exec -T postgres pg_dump -U nexora -Fc nexora > "$BACKUP"
+"${COMPOSE[@]}" exec -T postgres pg_restore -U nexora -d nexora --clean --if-exists --single-transaction < "$BACKUP"
+[ "$(rows)" = "$before" ] || fail "rows before the backup: $before, after the restore: $(rows)"
 
 step "The worker survives a restart of its services"
 "${COMPOSE[@]}" restart postgres redis rabbitmq
