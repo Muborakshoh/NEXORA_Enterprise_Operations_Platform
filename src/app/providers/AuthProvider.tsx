@@ -7,7 +7,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { apiClient, onSessionRejected, tokenManager, UnauthorizedError } from '../../core/api/client';
-import type { AuthSession, AuthUser, Permission, RegisterPayload } from '../../core/types/auth';
+import type { AuthSession, AuthUser, InvitationAcceptance, Permission, RegisterPayload } from '../../core/types/auth';
 
 type AuthStatus = 'loading' | 'authenticated' | 'anonymous' | 'unavailable';
 
@@ -22,6 +22,9 @@ interface AuthContextType {
   can: (permission: Permission) => boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
+  /** Creates the account that an invitation is for, and signs in. */
+  acceptInvitation: (payload: InvitationAcceptance) => Promise<void>;
+  rename: (name: string) => Promise<void>;
   logout: (reason?: SignOutReason) => Promise<void>;
   /** Repeat the session check after it failed for a reason other than 401. */
   retry: () => void;
@@ -101,6 +104,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [start],
   );
 
+  const acceptInvitation = useCallback(
+    async (payload: InvitationAcceptance) => start(await apiClient.post<AuthSession>('/auth/accept-invitation', payload)),
+    [start],
+  );
+
+  const rename = useCallback(async (name: string) => {
+    const user = await apiClient.patch<AuthUser>('/auth/user', { name });
+    setState((prev) => (prev.user?.id === user.id ? { ...prev, user } : prev));
+  }, []);
+
   const logout = useCallback(async (reason?: SignOutReason) => {
     // The request takes the token with it, so this device is signed out at once
     // even if the server is slow or unreachable.
@@ -123,10 +136,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       can: (permission: Permission) => state.user?.permissions.includes(permission) ?? false,
       login,
       register,
+      acceptInvitation,
+      rename,
       logout,
       retry: () => void restore(),
     }),
-    [state, login, register, logout, restore],
+    [state, login, register, acceptInvitation, rename, logout, restore],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

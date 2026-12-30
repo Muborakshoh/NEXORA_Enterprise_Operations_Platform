@@ -22,8 +22,6 @@ import type {
   CreateReportRequest,
   UpdateReportRequest,
   ReportFilters,
-  ReportFormat,
-  ReportExecution,
   Export,
   CreateExportRequest,
   ExportFilters,
@@ -31,10 +29,8 @@ import type {
   CreateAggregationRequest,
   UpdateAggregationRequest,
   AggregationFilters,
-  AggregationResult,
   DataSource,
   AnalyticsStats,
-  TimeRange,
 } from '../../core/types/analytics';
 import { usePagedList, type PagedList } from '../../shared/hooks/usePagedList';
 
@@ -51,7 +47,6 @@ interface AnalyticsContextType {
   createReport: (data: CreateReportRequest) => Promise<Report>;
   updateReport: (id: string, data: UpdateReportRequest) => Promise<Report>;
   deleteReport: (id: string) => Promise<void>;
-  executeReport: (id: string, format?: ReportFormat) => Promise<ReportExecution>;
   toggleReportSchedule: (id: string, enabled: boolean) => Promise<Report>;
 
   // Exports
@@ -65,7 +60,6 @@ interface AnalyticsContextType {
   createAggregation: (data: CreateAggregationRequest) => Promise<Aggregation>;
   updateAggregation: (id: string, data: UpdateAggregationRequest) => Promise<Aggregation>;
   deleteAggregation: (id: string) => Promise<void>;
-  executeAggregation: (id: string, timeRange?: TimeRange) => Promise<AggregationResult>;
 
   // Data Sources
   dataSources: DataSource[];
@@ -155,10 +149,6 @@ export function AnalyticsProvider({ children }: AnalyticsProviderProps) {
     await reports.reload();
   };
 
-  const executeReport = async (id: string, format?: ReportFormat) => {
-    return await reportsApi.execute(id, format);
-  };
-
   const toggleReportSchedule = async (id: string, enabled: boolean) => {
     const report = await reportsApi.toggleSchedule(id, enabled);
     await reports.reload();
@@ -199,10 +189,6 @@ export function AnalyticsProvider({ children }: AnalyticsProviderProps) {
     await aggregations.reload();
   };
 
-  const executeAggregation = async (id: string, timeRange?: TimeRange) => {
-    return await aggregationsApi.execute(id, timeRange);
-  };
-
   // Data Sources methods
   const loadDataSources = useCallback(async () => {
     setIsLoadingDataSources(true);
@@ -238,7 +224,6 @@ export function AnalyticsProvider({ children }: AnalyticsProviderProps) {
     createReport,
     updateReport,
     deleteReport,
-    executeReport,
     toggleReportSchedule,
 
     // Exports
@@ -252,7 +237,6 @@ export function AnalyticsProvider({ children }: AnalyticsProviderProps) {
     createAggregation,
     updateAggregation,
     deleteAggregation,
-    executeAggregation,
 
     // Data Sources
     dataSources,

@@ -11,11 +11,13 @@ interface PagedListViewProps<T> {
   empty: ReactNode;
   loadingText: string;
   className?: string;
+  /** Header cells: the rows are then shown as a table and children returns a <tr>. */
+  head?: ReactNode;
   children: (item: T) => ReactNode;
 }
 
 /** Loading, error, empty and "load more" states of a list. */
-export function PagedListView<T>({ list, empty, loadingText, className = GRID, children }: PagedListViewProps<T>) {
+export function PagedListView<T>({ list, empty, loadingText, className = GRID, head, children }: PagedListViewProps<T>) {
   if (list.isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -28,7 +30,16 @@ export function PagedListView<T>({ list, empty, loadingText, className = GRID, c
     <div className="space-y-4">
       <ErrorAlert message={list.error} onRetry={list.reload} />
       {list.items.length > 0 ? (
-        <div className={className}>{list.items.map(children)}</div>
+        head ? (
+          <div className="relative overflow-x-auto bg-surface-1 border border-border-subtle rounded-lg">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b border-border-subtle text-left text-text-muted">{head}</tr></thead>
+              <tbody>{list.items.map(children)}</tbody>
+            </table>
+          </div>
+        ) : (
+          <div className={className}>{list.items.map(children)}</div>
+        )
       ) : (
         // An empty list after an error would claim that there is nothing.
         !list.error && (

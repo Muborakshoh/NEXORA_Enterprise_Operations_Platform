@@ -1,188 +1,165 @@
-/**
- * AI Analytics Page
- *
- * Manage AI-powered analytics and insights.
- */
+/** Analyses that a language model writes about figures of your data. */
 
-import { useState } from 'react';
-import { Plus, Search } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAI } from '../../app/providers/AIProvider';
+import { useAuth } from '../../app/providers/AuthProvider';
+import { aiAnalyticsApi } from '../../core/api/ai';
+import type { AIAnalytics, AnalyticsResult, AnalyticsSchedule, CreateAnalyticsRequest } from '../../core/types/ai';
+import type { DataSource } from '../../core/types/analytics';
 import { AnalyticsCard } from '../../shared/components/ai';
-import { Button, ErrorAlert, Input, Modal, PagedListView } from '../../shared/components/ui';
+import { dimensionsField, granularityField, metricsField, rangeField, sourceField, toQuery, useDataSources } from '../../shared/components/analytics/query';
+import { options, RecordForm, type Field, type Values } from '../../shared/components/records';
+import { ErrorAlert, Modal, SearchableList } from '../../shared/components/ui';
 import { useAction } from '../../shared/hooks/useAction';
 import { useListFilters } from '../../shared/hooks/useListFilters';
-import type { CreateAnalyticsRequest, AnalyticsType } from '../../core/types/ai';
+import { formatDateTime, formatNumber } from '../../shared/format';
+
+const analyticsFields = (sources: DataSource[], sourcesError: string | null): Field[] => [
+  { name: 'name', label: 'Name', required: true },
+  { name: 'description', label: 'Description', type: 'textarea' },
+  {
+    name: 'type', label: 'Looks for', type: 'select', required: true, initial: 'trend_analysis', createOnly: true,
+    options: options('trend_analysis', 'pattern_detection', 'correlation_analysis', 'forecasting', 'segmentation', 'clustering'),
+  },
+  { ...sourceField(sources, ['metrics', 'dimensions']), help: sourcesError ?? undefined },
+  metricsField(sources),
+  dimensionsField(sources),
+  { ...granularityField, required: true, initial: 'month' },
+  rangeField,
+  {
+    name: 'schedule.frequency', label: 'Repeat', type: 'select', options: options('hourly', 'daily', 'weekly', 'monthly'),
+    help: 'Every run is a request to your AI provider.',
+  },
+];
+
+function toSchedule(values: Values): AnalyticsSchedule | null {
+  const frequency = values['schedule.frequency'] as AnalyticsSchedule['frequency'] | '';
+  return frequency ? { frequency, enabled: true } : null;
+}
 
 export function AIAnalyticsPage() {
-  const {
-    analytics,
-    createAnalytics,
-    deleteAnalytics,
-    runAnalytics,
-  } = useAI();
-
+  const { analytics, createAnalytics, updateAnalytics, deleteAnalytics, runAnalytics } = useAI();
+  const { can } = useAuth();
+  const canManage = can('ai.manage');
+  const { sources, error: sourcesError } = useDataSources();
   const action = useAction();
-  const form = useAction();
-  const [searchQuery, setSearchQuery] = useState('');
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [formData, setFormData] = useState<CreateAnalyticsRequest>({
-    name: '',
-    description: '',
-    type: 'trend_analysis',
-    data_source: '',
-    query: {
-      metrics: [],
-    },
-  });
+  const [search, setSearch] = useState('');
+  const [edited, setEdited] = useState<AIAnalytics | 'new' | null>(null);
+  const [runningId, setRunningId] = useState<string | null>(null);
+  const [opened, setOpened] = useState<AIAnalytics | null>(null);
 
-  useListFilters(analytics.load, { search: searchQuery });
+  useListFilters(analytics.load, { search });
 
-  const handleCreate = () => form.run(async () => {
-    await createAnalytics(formData);
-    setIsCreateModalOpen(false);
-    setFormData({
-      name: '',
-      description: '',
-      type: 'trend_analysis',
-      data_source: '',
-      query: {
-        metrics: [],
-      },
-    });
-  });
-
-  const handleDelete = (id: string) => {
-    if (!confirm('Are you sure you want to delete this analytics?')) return;
-
-    return action.run(async () => {
-      await deleteAnalytics(id);
-    });
-  };
-
-  const handleRun = (id: string) => action.run(async () => {
-    const result = await runAnalytics(id);
-    alert(`Analytics executed successfully!\nStatus: ${result.status}`);
+  const run = (item: AIAnalytics) => action.run(async () => {
+    setRunningId(item.id);
+    try {
+      await runAnalytics(item.id);
+      setOpened(item);
+    } finally {
+      setRunningId(null);
+    }
   });
 
   return (
     <div className="space-y-6">
       <ErrorAlert message={action.error} onDismiss={action.clear} />
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-text-primary">AI Analytics</h1>
-          <p className="text-text-muted mt-1">
-            AI-powered analytics and insights ({analytics.total} total)
-          </p>
-        </div>
-        <Button onClick={() => { form.clear(); setIsCreateModalOpen(true); }} icon={<Plus className="w-4 h-4" />}>
-          Create Analytics
-        </Button>
-      </div>
-
-      {/* Search */}
-      <div className="flex items-center gap-4">
-        <div className="flex-1 max-w-md">
-          <Input
-            placeholder="Search analytics..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            icon={<Search className="w-4 h-4" />}
-          />
-        </div>
-      </div>
-
-      {/* Analytics Grid */}
-      <PagedListView
+      <SearchableList
         list={analytics}
-        loadingText="Loading analytics..."
-        empty={
-          <>
-            <p className="text-text-muted mb-4">No analytics found</p>
-            <Button onClick={() => { form.clear(); setIsCreateModalOpen(true); }} icon={<Plus className="w-4 h-4" />}>
-              Create First Analytics
-            </Button>
-          </>
-        }
+        title="AI Analytics"
+        description="An assistant of your organization explains sums of your data; it needs an active assistant with a key"
+        noun="analytics"
+        search={search}
+        onSearch={setSearch}
+        create={canManage ? { label: 'Create Analytics', onClick: () => setEdited('new') } : undefined}
       >
         {(item) => (
           <AnalyticsCard
             key={item.id}
             analytics={item}
-            onDelete={() => handleDelete(item.id)}
-            onRun={() => handleRun(item.id)}
+            isRunning={runningId === item.id}
+            onRun={can('ai.use') ? () => void run(item) : undefined}
+            onResults={() => setOpened(item)}
+            {...(canManage && {
+              onEdit: () => setEdited(item),
+              onToggleSchedule: () => void action.run(async () => {
+                await updateAnalytics(item.id, { schedule: { ...item.schedule!, enabled: !item.schedule!.enabled } });
+              }),
+              onDelete: () => {
+                if (confirm('Are you sure you want to delete this analytics?')) void action.run(() => deleteAnalytics(item.id));
+              },
+            })}
           />
         )}
-      </PagedListView>
+      </SearchableList>
 
-      {/* Create Analytics Modal */}
-      <Modal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-        title="Create Analytics"
-        size="lg"
-      >
-        <div className="space-y-4">
-          <Input
-            label="Name"
-            value={formData.name}
-            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-            placeholder="Sales Trend Analysis"
-          />
-          <div>
-            <label className="block text-sm font-medium text-text-primary mb-1">
-              Description (Optional)
-            </label>
-            <textarea
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              placeholder="Analytics description"
-              rows={3}
-              className="w-full px-3 py-2 bg-surface-2 border border-border-subtle rounded-lg text-text-primary focus:outline-none focus:border-accent-500"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-text-primary mb-1">
-              Type
-            </label>
-            <select
-              value={formData.type}
-              onChange={(e) => setFormData({ ...formData, type: e.target.value as AnalyticsType })}
-              className="w-full px-3 py-2 bg-surface-2 border border-border-subtle rounded-lg text-text-primary focus:outline-none focus:border-accent-500"
-            >
-              <option value="trend_analysis">Trend Analysis</option>
-              <option value="pattern_detection">Pattern Detection</option>
-              <option value="correlation_analysis">Correlation Analysis</option>
-              <option value="forecasting">Forecasting</option>
-              <option value="segmentation">Segmentation</option>
-              <option value="clustering">Clustering</option>
-            </select>
-          </div>
-          <Input
-            label="Data Source"
-            value={formData.data_source}
-            onChange={(e) => setFormData({ ...formData, data_source: e.target.value })}
-            placeholder="sales_metrics"
-          />
-          <Input
-            label="Metrics (comma separated)"
-            value={formData.query.metrics.join(', ')}
-            onChange={(e) => setFormData({
-              ...formData,
-              query: { ...formData.query, metrics: e.target.value.split(',').map(m => m.trim()).filter(Boolean) }
-            })}
-            placeholder="revenue, customers, orders"
-          />
-          <ErrorAlert message={form.error} />
-          <div className="flex gap-3 pt-4">
-            <Button onClick={handleCreate} variant="primary" className="flex-1" disabled={form.isRunning}>
-              Create Analytics
-            </Button>
-            <Button onClick={() => setIsCreateModalOpen(false)} variant="secondary" className="flex-1">
-              Cancel
-            </Button>
-          </div>
-        </div>
-      </Modal>
+      {edited && (
+        <RecordForm
+          title={edited === 'new' ? 'Create Analytics' : 'Edit Analytics'}
+          submitLabel={edited === 'new' ? 'Create Analytics' : 'Save'}
+          fields={analyticsFields(sources, sourcesError)}
+          record={edited === 'new' ? null : edited}
+          onClose={() => setEdited(null)}
+          onSubmit={(data, _attempt, values) => {
+            if (edited !== 'new') return updateAnalytics(edited.id, 'schedule' in data ? { ...data, schedule: toSchedule(values) } : data);
+            const schedule = toSchedule(values);
+            return createAnalytics({
+              name: data.name,
+              description: data.description,
+              type: data.type,
+              data_source: data.data_source,
+              query: { metrics: data.metrics ?? [], ...toQuery(data) },
+              ...(schedule && { schedule }),
+            } as CreateAnalyticsRequest);
+          }}
+        />
+      )}
+      {opened && <ResultsModal analytics={opened} onClose={() => setOpened(null)} />}
     </div>
+  );
+}
+
+function ResultsModal({ analytics, onClose }: { analytics: AIAnalytics; onClose: () => void }) {
+  const [results, setResults] = useState<AnalyticsResult[] | null>(null);
+  const { run, error } = useAction();
+  const load = useCallback(
+    () => void run(async () => setResults((await aiAnalyticsApi.getResults(analytics.id)).results)),
+    [run, analytics.id],
+  );
+  useEffect(load, [load]);
+
+  return (
+    <Modal isOpen onClose={onClose} title={analytics.name} size="lg">
+      <ErrorAlert message={error} onRetry={load} />
+      {!results && !error && <p className="text-text-muted">Loading...</p>}
+      {results?.length === 0 && <p className="text-text-muted">No results yet</p>}
+      <div className="space-y-8">
+        {results?.map(({ id, result, error: failure, started_at }) => (
+          <article key={id} className="space-y-3 text-sm">
+            <h3 className="text-text-muted">
+              {formatDateTime(started_at)}
+              {result && ` · written by ${result.summary.model ?? 'the model'} from ${formatNumber(result.summary.total_records)} records`}
+            </h3>
+            {failure && <p className="text-red-500">{failure}</p>}
+            {result?.summary.text && <p className="text-text-primary whitespace-pre-wrap">{result.summary.text}</p>}
+            {!!result?.insights.length && (
+              <ul className="space-y-2">
+                {result.insights.map((insight, index) => (
+                  <li key={index}>
+                    <strong className="text-text-primary">{insight.title}</strong>
+                    <p className="text-text-secondary">{insight.description}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!!result?.recommendations?.length && (
+              <ul className="list-disc pl-5 text-text-secondary">
+                {result.recommendations.map((text, index) => <li key={index}>{text}</li>)}
+              </ul>
+            )}
+          </article>
+        ))}
+      </div>
+      <p className="mt-6 text-xs text-text-muted">A language model can be wrong. Check its statements against your data.</p>
+    </Modal>
   );
 }

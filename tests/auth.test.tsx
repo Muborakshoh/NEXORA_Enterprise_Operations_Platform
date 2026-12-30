@@ -48,7 +48,7 @@ async function signInThroughForm() {
 
 describe('signing in', () => {
   it('requests nothing before sign-in and returns to the requested page after it', async () => {
-    await router.navigate('/crm?tab=leads');
+    await router.navigate('/crm/deals?tab=leads');
     render(<App />);
     await screen.findByLabelText('Email');
     expect(calls).toEqual([]);
@@ -56,7 +56,7 @@ describe('signing in', () => {
     await signInThroughForm();
 
     expect(await screen.findByText('JR')).toBeInTheDocument();
-    expect(router.state.location.pathname + router.state.location.search).toBe('/crm?tab=leads');
+    expect(router.state.location.pathname + router.state.location.search).toBe('/crm/deals?tab=leads');
     expect(tokenManager.getAccessToken()).toBe('fresh');
   });
 

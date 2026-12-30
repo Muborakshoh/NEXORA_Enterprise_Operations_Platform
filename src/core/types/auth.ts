@@ -21,6 +21,13 @@ export interface AuthSession {
   expires_at: string;
 }
 
+export interface InvitationAcceptance {
+  token: string;
+  name: string;
+  password: string;
+  password_confirmation: string;
+}
+
 export interface RegisterPayload {
   name: string;
   email: string;

@@ -38,7 +38,12 @@ import type {
   RecommendationListResponse,
   RecommendationFilters,
   AIStats,
+  AIProviderId,
+  ProviderModel,
 } from '../types/ai';
+
+/** The server itself waits up to 25 s for the provider. */
+const PROVIDER_TIMEOUT = 45_000;
 
 /**
  * AI Assistants API
@@ -75,14 +80,19 @@ export const assistantsApi = {
     apiClient.delete<void>(`/ai/assistants/${assistantId}`),
 
   /**
+   * Check a key with the provider and list the models it can use
+   */
+  models: (provider: AIProviderId, apiKey: string) =>
+    apiClient.post<{ models: ProviderModel[] }>('/ai/provider-models', { provider, api_key: apiKey }, { timeout: PROVIDER_TIMEOUT }),
+
+  /**
    * Send message to assistant
    */
   sendMessage: (assistantId: string, message: string, conversationId?: string) =>
     apiClient.post<{ message: AIMessage; conversation_id: string }>(
       `/ai/assistants/${assistantId}/chat`,
       { message, conversation_id: conversationId },
-      // The server itself waits up to 30 s for the provider.
-      { timeout: 45_000 }
+      { timeout: PROVIDER_TIMEOUT }
     ),
 
   /**
@@ -187,7 +197,7 @@ export const aiAnalyticsApi = {
    * Run analytics
    */
   run: (analyticsId: string) =>
-    apiClient.post<AnalyticsResult>(`/ai/analytics/${analyticsId}/run`),
+    apiClient.post<AnalyticsResult>(`/ai/analytics/${analyticsId}/run`, undefined, { timeout: PROVIDER_TIMEOUT }),
 
   /**
    * Get analytics results
@@ -243,6 +253,12 @@ export const anomalyApi = {
    */
   toggleDetector: (detectorId: string, enabled: boolean) =>
     apiClient.post<AnomalyDetector>(`/ai/anomaly/detectors/${detectorId}/toggle`, { enabled }),
+
+  /**
+   * Check the finished days now
+   */
+  runDetector: (detectorId: string) =>
+    apiClient.post<{ days_checked: number; anomalies_found: number }>(`/ai/anomaly/detectors/${detectorId}/run`),
 
   /**
    * List anomalies with filters
@@ -307,7 +323,7 @@ export const recommendationsApi = {
    * Refresh recommendations
    */
   refresh: () =>
-    apiClient.post<RecommendationListResponse>('/ai/recommendations/refresh'),
+    apiClient.post<RecommendationListResponse>('/ai/recommendations/refresh', undefined, { timeout: PROVIDER_TIMEOUT }),
 };
 
 /**

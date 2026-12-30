@@ -30,6 +30,7 @@ import type {
   AggregationFilters,
   AggregationResult,
   TimeRange,
+  WidgetResult,
   DataSource,
   DataSourceSchema,
   DataSourceListResponse,
@@ -51,6 +52,12 @@ export const dashboardsApi = {
    */
   get: (dashboardId: string) =>
     apiClient.get<AnalyticsDashboard>(`/analytics/dashboards/${dashboardId}`),
+
+  /**
+   * Current figures of the widgets
+   */
+  data: (dashboardId: string) =>
+    apiClient.get<{ widgets: WidgetResult[] }>(`/analytics/dashboards/${dashboardId}/data`),
 
   /**
    * Create new dashboard
@@ -122,6 +129,12 @@ export const reportsApi = {
    */
   getExecution: (executionId: string) =>
     apiClient.get<ReportExecution>(`/analytics/report-executions/${executionId}`),
+
+  /**
+   * Download the file of a finished run
+   */
+  download: (executionId: string) =>
+    apiClient.get<Blob>(`/analytics/report-executions/${executionId}/download`, { responseType: 'blob' }),
 
   /**
    * Enable/disable report schedule

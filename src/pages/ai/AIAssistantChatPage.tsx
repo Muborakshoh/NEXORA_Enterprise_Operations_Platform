@@ -5,9 +5,10 @@
  */
 
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Send, Bot, User } from 'lucide-react';
 import { useAI } from '../../app/providers/AIProvider';
+import { useAuth } from '../../app/providers/AuthProvider';
 import { Button, ErrorAlert } from '../../shared/components/ui';
 import { useAction } from '../../shared/hooks/useAction';
 import { useListFilters } from '../../shared/hooks/useListFilters';
@@ -15,6 +16,7 @@ import type { AIMessage } from '../../core/types/ai';
 
 export function AIAssistantChatPage() {
   const { assistants, sendMessage } = useAI();
+  const { can } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedAssistantId = searchParams.get('assistant') ?? '';
   const action = useAction();
@@ -65,6 +67,7 @@ export function AIAssistantChatPage() {
         </div>
         <div>
           <select
+            aria-label="Assistant"
             value={selectedAssistantId}
             onChange={(e) => {
               setSearchParams(e.target.value ? { assistant: e.target.value } : {});
@@ -90,7 +93,16 @@ export function AIAssistantChatPage() {
         <div className="flex-1 flex items-center justify-center bg-surface-1 border border-border-subtle rounded-lg">
           <div className="text-center">
             <Bot className="w-16 h-16 text-text-muted mx-auto mb-4" />
-            <p className="text-text-muted">Select an assistant to start chatting</p>
+            {assistants.total > 0 || assistants.isLoading || assistants.error ? (
+              <p className="text-text-muted">Select an assistant to start chatting</p>
+            ) : (
+              <p className="text-text-muted">
+                AI is not available yet: no active assistant.{' '}
+                {can('ai.manage')
+                  ? <Link to="/ai/assistants" className="text-accent-500 hover:underline">Set one up with a provider key</Link>
+                  : 'Ask an administrator of your organization to set one up.'}
+              </p>
+            )}
           </div>
         </div>
       ) : (

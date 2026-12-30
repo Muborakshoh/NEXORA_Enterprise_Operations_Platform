@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import { Search, Lightbulb, RefreshCw } from 'lucide-react';
 import { useAI } from '../../app/providers/AIProvider';
+import { useAuth } from '../../app/providers/AuthProvider';
 import { RecommendationCard } from '../../shared/components/ai';
 import { Button, ErrorAlert, Input, PagedListView } from '../../shared/components/ui';
 import { useAction } from '../../shared/hooks/useAction';
@@ -21,6 +22,7 @@ export function RecommendationsPage() {
     refreshRecommendations,
   } = useAI();
 
+  const canManage = useAuth().can('ai.manage');
   const action = useAction();
   const [searchQuery, setSearchQuery] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -57,16 +59,16 @@ export function RecommendationsPage() {
         <div>
           <h1 className="text-2xl font-bold text-text-primary">Recommendations</h1>
           <p className="text-text-muted mt-1">
-            AI-generated recommendations for your organization ({recommendations.total} total)
+            Written by an AI assistant of your organization from its current figures ({recommendations.total} total)
           </p>
         </div>
-        <Button 
+        {canManage && <Button
           onClick={handleRefresh} 
           icon={<RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />}
           disabled={isRefreshing}
         >
           Refresh
-        </Button>
+        </Button>}
       </div>
 
       {/* Summary Cards */}
@@ -113,7 +115,7 @@ export function RecommendationsPage() {
           <>
             <Lightbulb className="w-12 h-12 text-text-muted mb-4" />
             <p className="text-text-muted">No recommendations available</p>
-            <p className="text-xs text-text-muted mt-2">Click refresh to generate new recommendations</p>
+            {canManage && <p className="text-xs text-text-muted mt-2">Refresh asks the assistant for new ones</p>}
           </>
         }
       >
@@ -121,9 +123,11 @@ export function RecommendationsPage() {
           <RecommendationCard 
             key={recommendation.id} 
             recommendation={recommendation}
-            onAccept={() => handleAccept(recommendation.id)}
-            onReject={() => handleReject(recommendation.id)}
-            onMarkImplemented={() => handleMarkImplemented(recommendation.id)}
+            {...(canManage && {
+              onAccept: () => void handleAccept(recommendation.id),
+              onReject: () => void handleReject(recommendation.id),
+              onMarkImplemented: () => void handleMarkImplemented(recommendation.id),
+            })}
           />
         )}
       </PagedListView>

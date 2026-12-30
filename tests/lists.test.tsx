@@ -123,7 +123,7 @@ describe('a list page', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Create Tool' }));
     await userEvent.click(screen.getAllByRole('button', { name: 'Create Tool' }).at(-1)!);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The name field is required.');
+    expect(await screen.findByText('The name field is required.')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('query_database')).toBeInTheDocument();
   });
 
@@ -147,6 +147,13 @@ describe('a list page', () => {
 });
 
 describe('the assistant chat', () => {
+  it('says that AI is not available while no assistant is set up', async () => {
+    handlers['GET /ai/assistants'] = () => ok({ assistants: [], total: 0 });
+    await open('/ai/assistant');
+    expect(await screen.findByText(/AI is not available yet/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /set one up/i })).toHaveAttribute('href', '/ai/assistants');
+  });
+
   it('opens the assistant from the link and shows why a message failed', async () => {
     handlers['GET /ai/assistants'] = () => ok({ assistants: [{ id: 'a1', name: 'Helper', model: 'm', is_active: true }], total: 1 });
     handlers['POST /ai/assistants/a1/chat'] = () => fail(500, 'Server Error');

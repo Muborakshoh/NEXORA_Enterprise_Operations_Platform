@@ -17,9 +17,9 @@ import {
   Trash2,
   Edit,
   Check,
-  X,
-  MoreVertical
+  X
 } from 'lucide-react';
+import { formatDate } from '../../format';
 import type { AIAssistant, AITool, AIAnalytics, AnomalyDetector, Anomaly, Recommendation } from '../../../core/types/ai';
 
 // ─── Assistant Card ─────────────────────────────────────────────────────────
@@ -29,14 +29,13 @@ interface AssistantCardProps {
   onEdit?: () => void;
   onDelete?: () => void;
   onChat?: () => void;
-  onClick?: () => void;
+  onToggle?: () => void;
 }
 
-export function AssistantCard({ assistant, onEdit, onDelete, onChat, onClick }: AssistantCardProps) {
+export function AssistantCard({ assistant, onEdit, onDelete, onChat, onToggle }: AssistantCardProps) {
   return (
     <div 
-      className="bg-surface-1 border border-border-subtle rounded-lg p-4 hover:border-accent-500/50 transition-colors cursor-pointer"
-      onClick={onClick}
+      className="bg-surface-1 border border-border-subtle rounded-lg p-4"
     >
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-3">
@@ -46,19 +45,10 @@ export function AssistantCard({ assistant, onEdit, onDelete, onChat, onClick }: 
           <div className="flex-1">
             <h3 className="font-medium text-text-primary">{assistant.name}</h3>
             <p className="text-xs text-text-muted mt-1">
-              {assistant.model} • {assistant.capabilities?.length ?? 0} capabilities
+              {[assistant.provider, assistant.model].filter(Boolean).join(' • ')}
             </p>
           </div>
         </div>
-        <button 
-          className="p-1 hover:bg-surface-2 rounded transition-colors"
-          onClick={(e) => {
-            e.stopPropagation();
-            // Show menu
-          }}
-        >
-          <MoreVertical className="w-4 h-4 text-text-muted" />
-        </button>
       </div>
       
       {assistant.description && (
@@ -67,18 +57,9 @@ export function AssistantCard({ assistant, onEdit, onDelete, onChat, onClick }: 
         </p>
       )}
 
-      <div className="flex items-center gap-2 mb-3">
-        {(assistant.capabilities ?? []).slice(0, 3).map((cap, idx) => (
-          <span key={idx} className="text-xs px-2 py-0.5 bg-surface-2 text-text-muted rounded capitalize">
-            {cap.replace('_', ' ')}
-          </span>
-        ))}
-        {assistant.capabilities && assistant.capabilities.length > 3 && (
-          <span className="text-xs text-text-muted">
-            +{assistant.capabilities.length - 3} more
-          </span>
-        )}
-      </div>
+      {assistant.has_api_key === false && (
+        <p className="text-sm text-yellow-500 mb-3">No API key: this assistant cannot answer.</p>
+      )}
 
       <div className="flex items-center justify-between text-xs text-text-muted">
         <span className={assistant.is_active ? 'text-green-500' : 'text-text-muted'}>
@@ -87,22 +68,25 @@ export function AssistantCard({ assistant, onEdit, onDelete, onChat, onClick }: 
         <div className="flex gap-1">
           {onChat && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onChat();
-              }}
+              onClick={onChat}
               className="p-1 hover:bg-purple-500/10 text-purple-500 rounded transition-colors"
               title="Chat"
             >
               <MessageSquare className="w-3.5 h-3.5" />
             </button>
           )}
+          {onToggle && (
+            <button
+              onClick={onToggle}
+              className="p-1 hover:bg-surface-2 rounded transition-colors"
+              title={assistant.is_active ? 'Switch off' : 'Switch on'}
+            >
+              {assistant.is_active ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+            </button>
+          )}
           {onEdit && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onEdit();
-              }}
+              onClick={onEdit}
               className="p-1 hover:bg-surface-2 rounded transition-colors"
               title="Edit"
             >
@@ -111,10 +95,7 @@ export function AssistantCard({ assistant, onEdit, onDelete, onChat, onClick }: 
           )}
           {onDelete && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onDelete();
-              }}
+              onClick={onDelete}
               className="p-1 hover:bg-red-500/10 text-red-500 rounded transition-colors"
               title="Delete"
             >
@@ -134,14 +115,12 @@ interface ToolCardProps {
   onEdit?: () => void;
   onDelete?: () => void;
   onExecute?: () => void;
-  onClick?: () => void;
 }
 
-export function ToolCard({ tool, onEdit, onDelete, onExecute, onClick }: ToolCardProps) {
+export function ToolCard({ tool, onEdit, onDelete, onExecute }: ToolCardProps) {
   return (
     <div 
-      className="bg-surface-1 border border-border-subtle rounded-lg p-4 hover:border-accent-500/50 transition-colors cursor-pointer"
-      onClick={onClick}
+      className="bg-surface-1 border border-border-subtle rounded-lg p-4"
     >
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-3">
@@ -178,10 +157,7 @@ export function ToolCard({ tool, onEdit, onDelete, onExecute, onClick }: ToolCar
       <div className="flex gap-2">
         {onExecute && tool.enabled && (
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onExecute();
-            }}
+            onClick={onExecute}
             className="flex-1 px-3 py-1.5 text-xs bg-green-500/10 text-green-500 rounded hover:bg-green-500/20 transition-colors flex items-center justify-center gap-1"
           >
             <Play className="w-3.5 h-3.5" />
@@ -190,10 +166,8 @@ export function ToolCard({ tool, onEdit, onDelete, onExecute, onClick }: ToolCar
         )}
         {onEdit && (
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onEdit();
-            }}
+            onClick={onEdit}
+            aria-label="Edit"
             className="px-3 py-1.5 text-xs bg-surface-2 text-text-secondary rounded hover:bg-surface-3 transition-colors"
           >
             <Edit className="w-3.5 h-3.5" />
@@ -201,10 +175,8 @@ export function ToolCard({ tool, onEdit, onDelete, onExecute, onClick }: ToolCar
         )}
         {onDelete && (
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete();
-            }}
+            onClick={onDelete}
+            aria-label="Delete"
             className="px-3 py-1.5 text-xs bg-red-500/10 text-red-500 rounded hover:bg-red-500/20 transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -222,15 +194,15 @@ interface AnalyticsCardProps {
   onEdit?: () => void;
   onDelete?: () => void;
   onRun?: () => void;
+  isRunning?: boolean;
+  onResults?: () => void;
   onToggleSchedule?: () => void;
-  onClick?: () => void;
 }
 
-export function AnalyticsCard({ analytics, onEdit, onDelete, onRun, onToggleSchedule, onClick }: AnalyticsCardProps) {
+export function AnalyticsCard({ analytics, onEdit, onDelete, onRun, isRunning, onResults, onToggleSchedule }: AnalyticsCardProps) {
   return (
     <div 
-      className="bg-surface-1 border border-border-subtle rounded-lg p-4 hover:border-accent-500/50 transition-colors cursor-pointer"
-      onClick={onClick}
+      className="bg-surface-1 border border-border-subtle rounded-lg p-4"
     >
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-3">
@@ -244,15 +216,6 @@ export function AnalyticsCard({ analytics, onEdit, onDelete, onRun, onToggleSche
             </p>
           </div>
         </div>
-        <button 
-          className="p-1 hover:bg-surface-2 rounded transition-colors"
-          onClick={(e) => {
-            e.stopPropagation();
-            // Show menu
-          }}
-        >
-          <MoreVertical className="w-4 h-4 text-text-muted" />
-        </button>
       </div>
       
       {analytics.description && (
@@ -285,22 +248,26 @@ export function AnalyticsCard({ analytics, onEdit, onDelete, onRun, onToggleSche
       <div className="flex gap-2">
         {onRun && (
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onRun();
-            }}
+            onClick={onRun}
+            disabled={isRunning}
             className="flex-1 px-3 py-1.5 text-xs bg-green-500/10 text-green-500 rounded hover:bg-green-500/20 transition-colors flex items-center justify-center gap-1"
           >
             <Play className="w-3.5 h-3.5" />
-            Run
+            {isRunning ? 'Running…' : 'Run'}
+          </button>
+        )}
+        {onResults && analytics.last_run_at && (
+          <button
+            onClick={onResults}
+            className="px-3 py-1.5 text-xs bg-surface-2 text-text-secondary rounded hover:bg-surface-3 transition-colors"
+          >
+            Results
           </button>
         )}
         {onToggleSchedule && analytics.schedule && (
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleSchedule();
-            }}
+            onClick={onToggleSchedule}
+            aria-label={analytics.schedule.enabled ? 'Pause schedule' : 'Resume schedule'}
             className="px-3 py-1.5 text-xs bg-surface-2 text-text-secondary rounded hover:bg-surface-3 transition-colors"
           >
             {analytics.schedule.enabled ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -308,10 +275,8 @@ export function AnalyticsCard({ analytics, onEdit, onDelete, onRun, onToggleSche
         )}
         {onEdit && (
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onEdit();
-            }}
+            onClick={onEdit}
+            aria-label="Edit"
             className="px-3 py-1.5 text-xs bg-surface-2 text-text-secondary rounded hover:bg-surface-3 transition-colors"
           >
             <Edit className="w-3.5 h-3.5" />
@@ -319,10 +284,8 @@ export function AnalyticsCard({ analytics, onEdit, onDelete, onRun, onToggleSche
         )}
         {onDelete && (
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete();
-            }}
+            onClick={onDelete}
+            aria-label="Delete"
             className="px-3 py-1.5 text-xs bg-red-500/10 text-red-500 rounded hover:bg-red-500/20 transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -339,15 +302,14 @@ interface AnomalyDetectorCardProps {
   detector: AnomalyDetector;
   onEdit?: () => void;
   onDelete?: () => void;
+  onRun?: () => void;
   onToggle?: () => void;
-  onClick?: () => void;
 }
 
-export function AnomalyDetectorCard({ detector, onEdit, onDelete, onToggle, onClick }: AnomalyDetectorCardProps) {
+export function AnomalyDetectorCard({ detector, onEdit, onDelete, onRun, onToggle }: AnomalyDetectorCardProps) {
   return (
     <div 
-      className="bg-surface-1 border border-border-subtle rounded-lg p-4 hover:border-accent-500/50 transition-colors cursor-pointer"
-      onClick={onClick}
+      className="bg-surface-1 border border-border-subtle rounded-lg p-4"
     >
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-3">
@@ -388,12 +350,17 @@ export function AnomalyDetectorCard({ detector, onEdit, onDelete, onToggle, onCl
       </div>
 
       <div className="flex gap-2">
+        {onRun && detector.algorithm === 'statistical' && (
+          <button
+            onClick={onRun}
+            className="flex-1 px-3 py-1.5 text-xs bg-green-500/10 text-green-500 rounded hover:bg-green-500/20 transition-colors"
+          >
+            Check now
+          </button>
+        )}
         {onToggle && (
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggle();
-            }}
+            onClick={onToggle}
             className="flex-1 px-3 py-1.5 text-xs bg-surface-2 text-text-secondary rounded hover:bg-surface-3 transition-colors flex items-center justify-center gap-1"
           >
             {detector.enabled ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -402,10 +369,8 @@ export function AnomalyDetectorCard({ detector, onEdit, onDelete, onToggle, onCl
         )}
         {onEdit && (
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onEdit();
-            }}
+            onClick={onEdit}
+            aria-label="Edit"
             className="px-3 py-1.5 text-xs bg-surface-2 text-text-secondary rounded hover:bg-surface-3 transition-colors"
           >
             <Edit className="w-3.5 h-3.5" />
@@ -413,10 +378,8 @@ export function AnomalyDetectorCard({ detector, onEdit, onDelete, onToggle, onCl
         )}
         {onDelete && (
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete();
-            }}
+            onClick={onDelete}
+            aria-label="Delete"
             className="px-3 py-1.5 text-xs bg-red-500/10 text-red-500 rounded hover:bg-red-500/20 transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -434,10 +397,9 @@ interface AnomalyCardProps {
   onInvestigate?: () => void;
   onResolve?: () => void;
   onMarkFalsePositive?: () => void;
-  onClick?: () => void;
 }
 
-export function AnomalyCard({ anomaly, onInvestigate, onResolve, onMarkFalsePositive, onClick }: AnomalyCardProps) {
+export function AnomalyCard({ anomaly, onInvestigate, onResolve, onMarkFalsePositive }: AnomalyCardProps) {
   const getSeverityColor = (severity: Anomaly['severity']) => {
     switch (severity) {
       case 'critical': return 'bg-red-500/10 border-red-500/20 text-red-500';
@@ -460,13 +422,12 @@ export function AnomalyCard({ anomaly, onInvestigate, onResolve, onMarkFalsePosi
   return (
     <div 
       className={`border rounded-lg p-4 ${getSeverityColor(anomaly.severity)}`}
-      onClick={onClick}
     >
       <div className="flex items-start justify-between mb-2">
         <div className="flex items-start gap-3">
           <AlertTriangle className="w-5 h-5 mt-0.5" />
           <div className="flex-1">
-            <h3 className="font-medium text-text-primary">Anomaly Detected</h3>
+            <h3 className="font-medium text-text-primary">{anomaly.detector?.name ?? 'Anomaly'}</h3>
             <p className="text-sm text-text-secondary mt-1">
               Value: {anomaly.value.toFixed(2)} (Expected: {anomaly.expected_value.toFixed(2)})
             </p>
@@ -483,19 +444,16 @@ export function AnomalyCard({ anomaly, onInvestigate, onResolve, onMarkFalsePosi
           <span className="font-semibold">{anomaly.deviation.toFixed(2)}%</span>
         </div>
         <div className="flex justify-between">
-          <span>Detected:</span>
-          <span>{new Date(anomaly.timestamp).toLocaleString()}</span>
+          <span>Day:</span>
+          <span>{formatDate(anomaly.timestamp)}</span>
         </div>
       </div>
 
-      {(onInvestigate || onResolve || onMarkFalsePositive) && anomaly.status === 'detected' && (
+      {(onInvestigate || onResolve || onMarkFalsePositive) && ['detected', 'investigating'].includes(anomaly.status) && (
         <div className="mt-3 pt-3 border-t border-border-subtle flex gap-2">
-          {onInvestigate && (
+          {onInvestigate && anomaly.status === 'detected' && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onInvestigate();
-              }}
+              onClick={onInvestigate}
               className="flex-1 px-3 py-1.5 text-xs bg-blue-500/10 text-blue-500 rounded hover:bg-blue-500/20 transition-colors"
             >
               Investigate
@@ -503,10 +461,7 @@ export function AnomalyCard({ anomaly, onInvestigate, onResolve, onMarkFalsePosi
           )}
           {onResolve && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onResolve();
-              }}
+              onClick={onResolve}
               className="flex-1 px-3 py-1.5 text-xs bg-green-500/10 text-green-500 rounded hover:bg-green-500/20 transition-colors"
             >
               Resolve
@@ -514,10 +469,7 @@ export function AnomalyCard({ anomaly, onInvestigate, onResolve, onMarkFalsePosi
           )}
           {onMarkFalsePositive && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onMarkFalsePositive();
-              }}
+              onClick={onMarkFalsePositive}
               className="flex-1 px-3 py-1.5 text-xs bg-surface-2 text-text-secondary rounded hover:bg-surface-3 transition-colors"
             >
               False Positive
@@ -536,10 +488,9 @@ interface RecommendationCardProps {
   onAccept?: () => void;
   onReject?: () => void;
   onMarkImplemented?: () => void;
-  onClick?: () => void;
 }
 
-export function RecommendationCard({ recommendation, onAccept, onReject, onMarkImplemented, onClick }: RecommendationCardProps) {
+export function RecommendationCard({ recommendation, onAccept, onReject, onMarkImplemented }: RecommendationCardProps) {
   const getImpactColor = (impact: Recommendation['impact']) => {
     switch (impact) {
       case 'critical': return 'bg-red-500/10 text-red-500';
@@ -560,8 +511,7 @@ export function RecommendationCard({ recommendation, onAccept, onReject, onMarkI
 
   return (
     <div 
-      className="bg-surface-1 border border-border-subtle rounded-lg p-4 hover:border-accent-500/50 transition-colors cursor-pointer"
-      onClick={onClick}
+      className="bg-surface-1 border border-border-subtle rounded-lg p-4"
     >
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-3">
@@ -605,10 +555,7 @@ export function RecommendationCard({ recommendation, onAccept, onReject, onMarkI
         <div className="flex gap-2">
           {onAccept && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onAccept();
-              }}
+              onClick={onAccept}
               className="flex-1 px-3 py-1.5 text-xs bg-green-500/10 text-green-500 rounded hover:bg-green-500/20 transition-colors flex items-center justify-center gap-1"
             >
               <Check className="w-3.5 h-3.5" />
@@ -617,10 +564,7 @@ export function RecommendationCard({ recommendation, onAccept, onReject, onMarkI
           )}
           {onReject && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onReject();
-              }}
+              onClick={onReject}
               className="flex-1 px-3 py-1.5 text-xs bg-red-500/10 text-red-500 rounded hover:bg-red-500/20 transition-colors flex items-center justify-center gap-1"
             >
               <X className="w-3.5 h-3.5" />
@@ -632,10 +576,7 @@ export function RecommendationCard({ recommendation, onAccept, onReject, onMarkI
 
       {onMarkImplemented && recommendation.status === 'accepted' && (
         <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onMarkImplemented();
-          }}
+          onClick={onMarkImplemented}
           className="w-full px-3 py-1.5 text-xs bg-purple-500/10 text-purple-500 rounded hover:bg-purple-500/20 transition-colors flex items-center justify-center gap-1"
         >
           <Check className="w-3.5 h-3.5" />

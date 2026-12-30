@@ -6,31 +6,11 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, User, LogOut, Settings, ChevronRight } from 'lucide-react';
+import { Bell, User, LogOut, ChevronRight } from 'lucide-react';
 import { useAuth } from '../app/providers/AuthProvider';
+import { NAVIGATION, getPageTitle } from '../app/routes/navigation';
 import { securityEventsApi } from '../core/api/security';
 import type { SecurityEvent } from '../core/types/security';
-
-function getPageTitle(pathname: string): string {
-  const titles: Record<string, string> = {
-    '/': 'Dashboard',
-    '/security/events': 'Security Events',
-    '/security/audit': 'Audit Log',
-    '/security/sessions': 'Sessions',
-    '/security/suspicious': 'Suspicious Activity',
-    '/analytics/dashboards': 'Analytics Dashboards',
-    '/analytics/reports': 'Reports',
-    '/analytics/exports': 'Exports',
-    '/analytics/aggregations': 'Aggregations',
-    '/ai/assistants': 'AI Assistants',
-    '/ai/assistant': 'AI Assistant',
-    '/ai/tools': 'AI Tools',
-    '/ai/analytics': 'AI Analytics',
-    '/ai/anomaly-detection': 'Anomaly Detection',
-    '/ai/recommendations': 'Recommendations',
-  };
-  return titles[pathname] || 'NEXORA';
-}
 
 function getInitials(name: string): string {
   if (!name) return 'U';
@@ -111,74 +91,21 @@ export function AppLayout() {
         </div>
         <nav className="mt-6 px-2 overflow-y-auto h-[calc(100%-5rem)]">
           <div className="space-y-1">
-            <Link to="/" className={navLinkClass('/')} onClick={() => setIsMobileMenuOpen(false)}>
-              Dashboard
-            </Link>
-
-            <div className="pt-4">
-              <p className={sectionTitleClass}>Security</p>
-              <div className="mt-2 space-y-1">
-                {canViewSecurity && (
-                  <Link to="/security/events" className={navLinkClass('/security/events')} onClick={() => setIsMobileMenuOpen(false)}>
-                    Security Events
-                  </Link>
-                )}
-                {can('audit.view') && (
-                  <Link to="/security/audit" className={navLinkClass('/security/audit')} onClick={() => setIsMobileMenuOpen(false)}>
-                    Audit Log
-                  </Link>
-                )}
-                <Link to="/security/sessions" className={navLinkClass('/security/sessions')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Sessions
-                </Link>
-                {canViewSecurity && (
-                  <Link to="/security/suspicious" className={navLinkClass('/security/suspicious')} onClick={() => setIsMobileMenuOpen(false)}>
-                    Suspicious Activity
-                  </Link>
-                )}
-              </div>
-            </div>
-
-            <div className="pt-4">
-              <p className={sectionTitleClass}>Analytics</p>
-              <div className="mt-2 space-y-1">
-                <Link to="/analytics/dashboards" className={navLinkClass('/analytics/dashboards')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Dashboards
-                </Link>
-                <Link to="/analytics/reports" className={navLinkClass('/analytics/reports')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Reports
-                </Link>
-                <Link to="/analytics/exports" className={navLinkClass('/analytics/exports')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Exports
-                </Link>
-                <Link to="/analytics/aggregations" className={navLinkClass('/analytics/aggregations')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Aggregations
-                </Link>
-              </div>
-            </div>
-
-            <div className="pt-4">
-              <p className={sectionTitleClass}>AI</p>
-              <div className="mt-2 space-y-1">
-                {can('ai.use') && (
-                  <Link to="/ai/assistant" className={navLinkClass('/ai/assistant')} onClick={() => setIsMobileMenuOpen(false)}>
-                    AI Assistant
-                  </Link>
-                )}
-                <Link to="/ai/tools" className={navLinkClass('/ai/tools')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Tools
-                </Link>
-                <Link to="/ai/analytics" className={navLinkClass('/ai/analytics')} onClick={() => setIsMobileMenuOpen(false)}>
-                  AI Analytics
-                </Link>
-                <Link to="/ai/anomaly-detection" className={navLinkClass('/ai/anomaly-detection')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Anomaly Detection
-                </Link>
-                <Link to="/ai/recommendations" className={navLinkClass('/ai/recommendations')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Recommendations
-                </Link>
-              </div>
-            </div>
+            {NAVIGATION.map(({ title, links }) => {
+              const allowed = links.filter((link) => !link.permission || can(link.permission));
+              return allowed.length > 0 && (
+                <div key={title ?? ''} className={title ? 'pt-4' : undefined}>
+                  {title && <p className={sectionTitleClass}>{title}</p>}
+                  <div className={title ? 'mt-2 space-y-1' : 'space-y-1'}>
+                    {allowed.map((link) => (
+                      <Link key={link.path} to={link.path} className={navLinkClass(link.path)} onClick={() => setIsMobileMenuOpen(false)}>
+                        {link.label}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </nav>
       </aside>
@@ -248,9 +175,11 @@ export function AppLayout() {
                         </div>
                       ) : (
                         notifications.map((event) => (
-                          <div
+                          <Link
                             key={event.id}
-                            className="px-4 py-3 border-b border-border-subtle last:border-0 hover:bg-surface-2 cursor-pointer transition-colors"
+                            to="/security/events"
+                            onClick={() => setIsNotificationsOpen(false)}
+                            className="block px-4 py-3 border-b border-border-subtle last:border-0 hover:bg-surface-2 transition-colors"
                           >
                             <div className="flex items-start gap-2">
                               <span
@@ -269,7 +198,7 @@ export function AppLayout() {
                                 </p>
                               </div>
                             </div>
-                          </div>
+                          </Link>
                         ))
                       )}
                     </div>
@@ -332,20 +261,10 @@ export function AppLayout() {
                       <User className="w-4 h-4" />
                       Profile
                     </button>
-                    <button
-                      className="w-full flex items-center gap-3 px-4 py-2 text-sm text-text-secondary hover:text-text-primary hover:bg-surface-2 transition-colors"
-                      onClick={() => {
-                        setIsProfileOpen(false);
-                        navigate('/settings');
-                      }}
-                    >
-                      <Settings className="w-4 h-4" />
-                      Settings
-                    </button>
                   </div>
                   <div className="border-t border-border-subtle py-1">
                     <button
-                      className="w-full flex items-center gap-3 px-4 py-2 text-sm text-red-500 hover:text-red-600 hover:bg-red-50 transition-colors"
+                      className="w-full flex items-center gap-3 px-4 py-2 text-sm text-red-500 hover:text-red-400 hover:bg-surface-2 transition-colors"
                       onClick={() => void logout()}
                     >
                       <LogOut className="w-4 h-4" />

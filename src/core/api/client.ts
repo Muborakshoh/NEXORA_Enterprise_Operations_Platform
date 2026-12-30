@@ -112,7 +112,7 @@ interface RequestOptions {
 }
 
 /** crypto.randomUUID exists only on HTTPS and localhost. */
-function requestId(): string {
+export function requestId(): string {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 }

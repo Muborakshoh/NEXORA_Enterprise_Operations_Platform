@@ -83,21 +83,32 @@ export interface AssistantListResponse {
   total: number;
 }
 
+/** The providers that the server can talk to. */
+export type AIProviderId = 'groq' | 'gemini';
+
+export interface ProviderModel {
+  id: string;
+  name: string;
+  context_window: number | null;
+}
+
 export interface CreateAssistantRequest {
   name: string;
   description?: string;
   model: AIModel;
-  capabilities: AICapability[];
   /** Write-only: the server never returns it. */
   api_key?: string;
-  provider?: 'groq' | 'gemini' | 'custom';
+  provider?: AIProviderId;
   config?: Partial<AssistantConfig>;
 }
 
 export interface UpdateAssistantRequest {
+  model?: AIModel;
+  provider?: AIProviderId;
+  /** Left out: the stored key stays. */
+  api_key?: string;
   name?: string;
   description?: string;
-  capabilities?: AICapability[];
   config?: Partial<AssistantConfig>;
   is_active?: boolean;
 }
@@ -200,20 +211,18 @@ export interface AnalyticsQuery {
     relative?: { amount: number; unit: 'days' | 'weeks' | 'months' | 'years' };
     absolute?: { start: string; end: string };
   };
-  parameters?: Record<string, unknown>;
+  time_granularity?: string | null;
 }
 
 export interface AnalyticsSchedule {
   frequency: 'hourly' | 'daily' | 'weekly' | 'monthly';
   enabled: boolean;
-  last_run_at?: string;
-  next_run_at?: string;
 }
 
 export interface AnalyticsResult {
   id: string;
   analytics_id: string;
-  status: 'pending' | 'running' | 'completed' | 'failed';
+  status: 'completed' | 'failed';
   result: AnalyticsData | null;
   error: string | null;
   started_at: string;
@@ -221,7 +230,7 @@ export interface AnalyticsResult {
 }
 
 export interface AnalyticsData {
-  summary: Record<string, unknown>;
+  summary: { text?: string; total_records?: number; assistant?: string; model?: string };
   insights: AnalyticsInsight[];
   visualizations?: VisualizationData[];
   recommendations?: string[];
@@ -261,7 +270,8 @@ export interface UpdateAnalyticsRequest {
   name?: string;
   description?: string;
   query?: AnalyticsQuery;
-  schedule?: AnalyticsSchedule;
+  /** Null takes the schedule away. */
+  schedule?: AnalyticsSchedule | null;
 }
 
 // ─── Anomaly Detection Types ────────────────────────────────────────────────
@@ -307,6 +317,7 @@ export interface Anomaly {
   severity: 'low' | 'medium' | 'high' | 'critical';
   status: 'detected' | 'investigating' | 'confirmed' | 'resolved' | 'false_positive';
   context: Record<string, unknown> | null;
+  detector?: { id: string; name: string };
   created_at: string;
   resolved_at: string | null;
 }
