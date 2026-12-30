@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use Illuminate\Http\JsonResponse;
@@ -10,22 +11,16 @@ use Illuminate\Validation\Rule;
 
 class ProductController extends Controller
 {
+    use ParsesFilters;
+
     public function index(Request $request): JsonResponse
     {
         $query = Product::where('organization_id', $request->user()->organization_id)
-            ->with(['category', 'createdBy']);
+            ->with(['category', 'createdBy:id,name,email']);
 
-        if ($request->has('is_active')) {
-            $query->where('is_active', $request->boolean('is_active'));
-        }
+        $this->applyFlag($query, $request, 'is_active');
 
-        if ($request->has('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'ilike', "%{$search}%")
-                    ->orWhere('sku', 'ilike', "%{$search}%");
-            });
-        }
+        $this->applySearch($query, $request, ['name', 'sku']);
 
         $products = $query->orderBy('created_at', 'desc')
             ->paginate(min(max((int) $request->get('per_page', 20), 1), 100));
@@ -43,29 +38,30 @@ class ProductController extends Controller
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'category_id' => ['nullable', 'uuid', Rule::exists('product_categories', 'id')->where('organization_id', $request->user()->organization_id)],
-            'unit' => 'nullable|string|max:50',
+            'unit' => 'sometimes|string|max:50',
             'cost_price' => 'required|numeric|min:0',
             'selling_price' => 'required|numeric|min:0',
             'barcode' => 'nullable|string|max:100',
             'images' => 'nullable|array',
+            'is_active' => 'sometimes|boolean',
             'metadata' => 'nullable|array',
         ]);
 
         $validated['organization_id'] = $request->user()->organization_id;
         $validated['created_by'] = $request->user()->id;
 
-        $product = Product::create($validated);
+        $product = Product::create($validated)->refresh();
 
         return response()->json([
             'success' => true,
-            'data' => $product->load(['category', 'createdBy']),
+            'data' => $product->load(['category', 'createdBy:id,name,email']),
         ], 201);
     }
 
     public function show(Request $request, string $id): JsonResponse
     {
         $product = Product::where('organization_id', $request->user()->organization_id)
-            ->with(['category', 'createdBy', 'stock'])
+            ->with(['category', 'createdBy:id,name,email', 'stock'])
             ->findOrFail($id);
 
         return response()->json([
@@ -83,7 +79,7 @@ class ProductController extends Controller
             'name' => 'sometimes|string|max:255',
             'description' => 'nullable|string',
             'category_id' => ['nullable', 'uuid', Rule::exists('product_categories', 'id')->where('organization_id', $request->user()->organization_id)],
-            'unit' => 'nullable|string|max:50',
+            'unit' => 'sometimes|string|max:50',
             'cost_price' => 'sometimes|numeric|min:0',
             'selling_price' => 'sometimes|numeric|min:0',
             'barcode' => 'nullable|string|max:100',
@@ -96,7 +92,7 @@ class ProductController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => $product->load(['category', 'createdBy']),
+            'data' => $product->load(['category', 'createdBy:id,name,email']),
         ]);
     }
 

@@ -4,24 +4,19 @@
  * Manage anomaly detectors and view detected anomalies.
  */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Plus, Search, AlertTriangle } from 'lucide-react';
 import { useAI } from '../../app/providers/AIProvider';
 import { AnomalyDetectorCard, AnomalyCard } from '../../shared/components/ai';
-import { Button, Input, Modal } from '../../shared/components/ui';
-import type { CreateAnomalyDetectorRequest, AnomalyAlgorithm } from '../../core/types/ai';
+import { Button, ErrorAlert, Input, Modal, PagedListView } from '../../shared/components/ui';
+import { useAction } from '../../shared/hooks/useAction';
+import { useListFilters } from '../../shared/hooks/useListFilters';
+import type { Anomaly, CreateAnomalyDetectorRequest, AnomalyAlgorithm } from '../../core/types/ai';
 
 export function AnomalyDetectionPage() {
   const {
     detectors,
-    detectorsTotal,
     anomalies,
-    anomaliesTotal,
-    anomaliesSummary,
-    isLoadingDetectors,
-    isLoadingAnomalies,
-    loadDetectors,
-    loadAnomalies,
     createDetector,
     deleteDetector,
     toggleDetector,
@@ -31,6 +26,9 @@ export function AnomalyDetectionPage() {
 
   const [activeTab, setActiveTab] = useState<'detectors' | 'anomalies'>('detectors');
   const [searchQuery, setSearchQuery] = useState('');
+  const [severityFilter, setSeverityFilter] = useState<Anomaly['severity'] | ''>('');
+  const action = useAction();
+  const form = useAction();
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [formData, setFormData] = useState<CreateAnomalyDetectorRequest>({
     name: '',
@@ -44,67 +42,48 @@ export function AnomalyDetectionPage() {
     },
   });
 
-  useEffect(() => {
-    loadDetectors();
-    loadAnomalies();
-  }, [loadDetectors, loadAnomalies]);
+  useListFilters(detectors.load, { search: searchQuery });
+  useListFilters(anomalies.load, { severity: severityFilter ? [severityFilter] : undefined });
 
-  const handleCreate = async () => {
-    try {
-      await createDetector(formData);
-      setIsCreateModalOpen(false);
-      setFormData({
-        name: '',
-        description: '',
-        data_source: '',
-        metric: '',
-        algorithm: 'statistical',
-        config: {
-          sensitivity: 'medium',
-          window_size: 24,
-        },
-      });
-    } catch (error) {
-      console.error('Failed to create detector:', error);
-    }
-  };
+  const handleCreate = () => form.run(async () => {
+    await createDetector(formData);
+    setIsCreateModalOpen(false);
+    setFormData({
+      name: '',
+      description: '',
+      data_source: '',
+      metric: '',
+      algorithm: 'statistical',
+      config: {
+        sensitivity: 'medium',
+        window_size: 24,
+      },
+    });
+  });
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
     if (!confirm('Are you sure you want to delete this detector?')) return;
     
-    try {
+    return action.run(async () => {
       await deleteDetector(id);
-    } catch (error) {
-      console.error('Failed to delete detector:', error);
-    }
+    });
   };
 
-  const handleToggle = async (id: string, enabled: boolean) => {
-    try {
-      await toggleDetector(id, enabled);
-    } catch (error) {
-      console.error('Failed to toggle detector:', error);
-    }
-  };
+  const handleToggle = (id: string, enabled: boolean) => action.run(async () => {
+    await toggleDetector(id, enabled);
+  });
 
-  const handleResolve = async (id: string) => {
-    try {
-      await resolveAnomaly(id);
-    } catch (error) {
-      console.error('Failed to resolve anomaly:', error);
-    }
-  };
+  const handleResolve = (id: string) => action.run(async () => {
+    await resolveAnomaly(id);
+  });
 
-  const handleMarkFalsePositive = async (id: string) => {
-    try {
-      await updateAnomalyStatus(id, 'false_positive');
-    } catch (error) {
-      console.error('Failed to mark as false positive:', error);
-    }
-  };
+  const handleMarkFalsePositive = (id: string) => action.run(async () => {
+    await updateAnomalyStatus(id, 'false_positive');
+  });
 
   return (
     <div className="space-y-6">
+      <ErrorAlert message={action.error} onDismiss={action.clear} />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-text-primary">Anomaly Detection</h1>
@@ -112,7 +91,7 @@ export function AnomalyDetectionPage() {
             Detect and manage anomalies in your data
           </p>
         </div>
-        <Button onClick={() => setIsCreateModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
+        <Button onClick={() => { form.clear(); setIsCreateModalOpen(true); }} icon={<Plus className="w-4 h-4" />}>
           Create Detector
         </Button>
       </div>
@@ -121,27 +100,27 @@ export function AnomalyDetectionPage() {
       <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
         <div className="bg-surface-1 border border-border-subtle rounded-lg p-4">
           <p className="text-sm text-text-muted">Detectors</p>
-          <p className="text-2xl font-bold text-text-primary mt-1">{detectorsTotal}</p>
+          <p className="text-2xl font-bold text-text-primary mt-1">{detectors.total}</p>
         </div>
         <div className="bg-surface-1 border border-border-subtle rounded-lg p-4">
           <p className="text-sm text-text-muted">Anomalies</p>
-          <p className="text-2xl font-bold text-text-primary mt-1">{anomaliesTotal}</p>
+          <p className="text-2xl font-bold text-text-primary mt-1">{anomalies.summary.total}</p>
         </div>
         <div className="bg-surface-1 border border-border-subtle rounded-lg p-4">
           <p className="text-sm text-text-muted">Detected</p>
-          <p className="text-2xl font-bold text-red-500 mt-1">{anomaliesSummary.detected}</p>
+          <p className="text-2xl font-bold text-red-500 mt-1">{anomalies.summary.detected}</p>
         </div>
         <div className="bg-surface-1 border border-border-subtle rounded-lg p-4">
           <p className="text-sm text-text-muted">Investigating</p>
-          <p className="text-2xl font-bold text-yellow-500 mt-1">{anomaliesSummary.investigating}</p>
+          <p className="text-2xl font-bold text-yellow-500 mt-1">{anomalies.summary.investigating}</p>
         </div>
         <div className="bg-surface-1 border border-border-subtle rounded-lg p-4">
           <p className="text-sm text-text-muted">Confirmed</p>
-          <p className="text-2xl font-bold text-orange-500 mt-1">{anomaliesSummary.confirmed}</p>
+          <p className="text-2xl font-bold text-orange-500 mt-1">{anomalies.summary.confirmed}</p>
         </div>
         <div className="bg-surface-1 border border-border-subtle rounded-lg p-4">
           <p className="text-sm text-text-muted">Resolved</p>
-          <p className="text-2xl font-bold text-green-500 mt-1">{anomaliesSummary.resolved}</p>
+          <p className="text-2xl font-bold text-green-500 mt-1">{anomalies.summary.resolved}</p>
         </div>
       </div>
 
@@ -155,7 +134,7 @@ export function AnomalyDetectionPage() {
               : 'text-text-secondary hover:text-text-primary'
           }`}
         >
-          Detectors ({detectorsTotal})
+          Detectors ({detectors.total})
         </button>
         <button
           onClick={() => setActiveTab('anomalies')}
@@ -165,69 +144,77 @@ export function AnomalyDetectionPage() {
               : 'text-text-secondary hover:text-text-primary'
           }`}
         >
-          Anomalies ({anomaliesTotal})
+          Anomalies ({anomalies.total})
         </button>
       </div>
 
-      {/* Search */}
-      <div className="flex items-center gap-4">
-        <div className="flex-1 max-w-md">
-          <Input
-            placeholder={`Search ${activeTab}...`}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            icon={<Search className="w-4 h-4" />}
-          />
-        </div>
-      </div>
-
-      {/* Content */}
       {activeTab === 'detectors' ? (
-        isLoadingDetectors ? (
-          <div className="flex items-center justify-center h-64">
-            <div className="text-text-muted">Loading detectors...</div>
+        <>
+          <div className="max-w-md">
+            <Input
+              placeholder="Search detectors..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              icon={<Search className="w-4 h-4" />}
+            />
           </div>
-        ) : detectors.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-64 bg-surface-1 border border-border-subtle rounded-lg">
-            <p className="text-text-muted mb-4">No detectors found</p>
-            <Button onClick={() => setIsCreateModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
-              Create First Detector
-            </Button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {detectors.map(detector => (
-              <AnomalyDetectorCard 
-                key={detector.id} 
+          <PagedListView
+            list={detectors}
+            loadingText="Loading detectors..."
+            empty={
+              <>
+                <p className="text-text-muted mb-4">No detectors found</p>
+                <Button onClick={() => { form.clear(); setIsCreateModalOpen(true); }} icon={<Plus className="w-4 h-4" />}>
+                  Create First Detector
+                </Button>
+              </>
+            }
+          >
+            {(detector) => (
+              <AnomalyDetectorCard
+                key={detector.id}
                 detector={detector}
                 onDelete={() => handleDelete(detector.id)}
                 onToggle={() => handleToggle(detector.id, !detector.enabled)}
               />
-            ))}
-          </div>
-        )
+            )}
+          </PagedListView>
+        </>
       ) : (
-        isLoadingAnomalies ? (
-          <div className="flex items-center justify-center h-64">
-            <div className="text-text-muted">Loading anomalies...</div>
-          </div>
-        ) : anomalies.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-64 bg-surface-1 border border-border-subtle rounded-lg">
-            <AlertTriangle className="w-12 h-12 text-green-500 mb-4" />
-            <p className="text-text-muted">No anomalies detected</p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {anomalies.map(anomaly => (
-              <AnomalyCard 
-                key={anomaly.id} 
+        <>
+          <select
+            aria-label="Severity"
+            value={severityFilter}
+            onChange={(e) => setSeverityFilter(e.target.value as Anomaly['severity'] | '')}
+            className="px-3 py-2 bg-surface-2 border border-border-subtle rounded-lg text-text-primary focus:outline-none focus:border-accent-500"
+          >
+            <option value="">All Severities</option>
+            <option value="critical">Critical</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+          <PagedListView
+            list={anomalies}
+            loadingText="Loading anomalies..."
+            className="space-y-3"
+            empty={
+              <>
+                <AlertTriangle className="w-12 h-12 text-green-500 mb-4" />
+                <p className="text-text-muted">No anomalies detected</p>
+              </>
+            }
+          >
+            {(anomaly) => (
+              <AnomalyCard
+                key={anomaly.id}
                 anomaly={anomaly}
                 onResolve={() => handleResolve(anomaly.id)}
                 onMarkFalsePositive={() => handleMarkFalsePositive(anomaly.id)}
               />
-            ))}
-          </div>
-        )
+            )}
+          </PagedListView>
+        </>
       )}
 
       {/* Create Detector Modal */}
@@ -302,8 +289,9 @@ export function AnomalyDetectionPage() {
               <option value="high">High</option>
             </select>
           </div>
+          <ErrorAlert message={form.error} />
           <div className="flex gap-3 pt-4">
-            <Button onClick={handleCreate} variant="primary" className="flex-1">
+            <Button onClick={handleCreate} variant="primary" className="flex-1" disabled={form.isRunning}>
               Create Detector
             </Button>
             <Button onClick={() => setIsCreateModalOpen(false)} variant="secondary" className="flex-1">

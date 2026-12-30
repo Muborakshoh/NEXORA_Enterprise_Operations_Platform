@@ -73,7 +73,7 @@ export function AssistantCard({ assistant, onEdit, onDelete, onChat, onClick }: 
             {cap.replace('_', ' ')}
           </span>
         ))}
-        {(assistant.capabilities?.length ?? 0) > 3 && (
+        {assistant.capabilities && assistant.capabilities.length > 3 && (
           <span className="text-xs text-text-muted">
             +{assistant.capabilities.length - 3} more
           </span>
@@ -597,7 +597,7 @@ export function RecommendationCard({ recommendation, onAccept, onReject, onMarkI
         </div>
         <div className="flex justify-between">
           <span>Confidence:</span>
-          <span className="font-semibold">{recommendation.confidence}%</span>
+          <span className="font-semibold">{Math.round(recommendation.confidence * 100)}%</span>
         </div>
       </div>
 

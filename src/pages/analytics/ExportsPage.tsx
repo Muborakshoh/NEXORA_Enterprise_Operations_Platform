@@ -4,24 +4,25 @@
  * Displays and manages data exports.
  */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { useAnalytics } from '../../app/providers/AnalyticsProvider';
 import { ExportCard } from '../../shared/components/analytics';
-import { Button, Input, Modal } from '../../shared/components/ui';
+import { Button, ErrorAlert, Input, Modal, PagedListView } from '../../shared/components/ui';
+import { useAction } from '../../shared/hooks/useAction';
+import { useListFilters } from '../../shared/hooks/useListFilters';
 import type { CreateExportRequest, ExportType, ExportFormat } from '../../core/types/analytics';
 
 export function ExportsPage() {
   const {
     exports: exportsList,
-    exportsTotal,
-    isLoadingExports,
-    loadExports,
     createExport,
     deleteExport,
     downloadExport,
   } = useAnalytics();
 
+  const action = useAction();
+  const form = useAction();
   const [searchQuery, setSearchQuery] = useState('');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [formData, setFormData] = useState<CreateExportRequest>({
@@ -31,65 +32,50 @@ export function ExportsPage() {
     data_source: '',
   });
 
-  useEffect(() => {
-    loadExports();
-  }, [loadExports]);
+  useListFilters(exportsList.load, { search: searchQuery });
 
-  const handleCreate = async () => {
-    try {
-      await createExport(formData);
-      setIsCreateModalOpen(false);
-      setFormData({
-        name: '',
-        type: 'data',
-        format: 'csv',
-        data_source: '',
-      });
-    } catch (error) {
-      console.error('Failed to create export:', error);
-    }
-  };
+  const handleCreate = () => form.run(async () => {
+    await createExport(formData);
+    setIsCreateModalOpen(false);
+    setFormData({
+      name: '',
+      type: 'data',
+      format: 'csv',
+      data_source: '',
+    });
+  });
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
     if (!confirm('Are you sure you want to delete this export?')) return;
     
-    try {
+    return action.run(async () => {
       await deleteExport(id);
-    } catch (error) {
-      console.error('Failed to delete export:', error);
-    }
+    });
   };
 
-  const handleDownload = async (id: string) => {
-    try {
-      const blob = await downloadExport(id);
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `export-${id}`;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
-    } catch (error) {
-      console.error('Failed to download export:', error);
-    }
-  };
-
-  const filteredExports = exportsList.filter(exportItem =>
-    exportItem.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const handleDownload = (id: string) => action.run(async () => {
+    const blob = await downloadExport(id);
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `export-${id}`;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+  });
 
   return (
     <div className="space-y-6">
+      <ErrorAlert message={action.error} onDismiss={action.clear} />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-text-primary">Exports</h1>
           <p className="text-text-muted mt-1">
-            Manage data exports and downloads ({exportsTotal} total)
+            Manage data exports and downloads ({exportsList.total} total)
           </p>
         </div>
-        <Button onClick={() => setIsCreateModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
+        <Button onClick={() => { form.clear(); setIsCreateModalOpen(true); }} icon={<Plus className="w-4 h-4" />}>
           Create Export
         </Button>
       </div>
@@ -107,29 +93,27 @@ export function ExportsPage() {
       </div>
 
       {/* Exports Grid */}
-      {isLoadingExports ? (
-        <div className="flex items-center justify-center h-64">
-          <div className="text-text-muted">Loading exports...</div>
-        </div>
-      ) : filteredExports.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-64 bg-surface-1 border border-border-subtle rounded-lg">
-          <p className="text-text-muted mb-4">No exports found</p>
-          <Button onClick={() => setIsCreateModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
-            Create First Export
-          </Button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredExports.map(exportItem => (
-            <ExportCard 
-              key={exportItem.id} 
-              exportData={exportItem}
-              onDelete={() => handleDelete(exportItem.id)}
-              onDownload={() => handleDownload(exportItem.id)}
-            />
-          ))}
-        </div>
-      )}
+      <PagedListView
+        list={exportsList}
+        loadingText="Loading exports..."
+        empty={
+          <>
+            <p className="text-text-muted mb-4">No exports found</p>
+            <Button onClick={() => { form.clear(); setIsCreateModalOpen(true); }} icon={<Plus className="w-4 h-4" />}>
+              Create First Export
+            </Button>
+          </>
+        }
+      >
+        {(exportItem) => (
+          <ExportCard 
+            key={exportItem.id} 
+            exportData={exportItem}
+            onDelete={() => handleDelete(exportItem.id)}
+            onDownload={() => handleDownload(exportItem.id)}
+          />
+        )}
+      </PagedListView>
 
       {/* Create Export Modal */}
       <Modal
@@ -181,8 +165,9 @@ export function ExportsPage() {
             onChange={(e) => setFormData({ ...formData, data_source: e.target.value })}
             placeholder="customers"
           />
+          <ErrorAlert message={form.error} />
           <div className="flex gap-3 pt-4">
-            <Button onClick={handleCreate} variant="primary" className="flex-1">
+            <Button onClick={handleCreate} variant="primary" className="flex-1" disabled={form.isRunning}>
               Create Export
             </Button>
             <Button onClick={() => setIsCreateModalOpen(false)} variant="secondary" className="flex-1">

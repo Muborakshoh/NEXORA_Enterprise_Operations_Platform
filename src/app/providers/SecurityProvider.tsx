@@ -28,49 +28,26 @@ import type {
   SecurityStats,
   SecurityRule,
 } from '../../core/types/security';
+import { usePagedList, type PagedList } from '../../shared/hooks/usePagedList';
 
 interface SecurityContextType {
   // Security Events
-  securityEvents: SecurityEvent[];
-  securityEventsTotal: number;
-  securityEventsSummary: SecurityEventListResponse['summary'];
-  isLoadingEvents: boolean;
-  eventFilters: SecurityEventFilters;
-  setEventFilters: (filters: SecurityEventFilters) => void;
-  loadSecurityEvents: (filters?: SecurityEventFilters) => Promise<void>;
+  securityEvents: PagedList<SecurityEvent, SecurityEventFilters, SecurityEventListResponse['summary']>;
   acknowledgeEvent: (eventId: string) => Promise<void>;
   resolveEvent: (eventId: string, resolution?: string) => Promise<void>;
   markEventFalsePositive: (eventId: string, reason?: string) => Promise<void>;
 
   // Audit Logs
-  auditLogs: AuditLog[];
-  auditLogsTotal: number;
-  auditLogsHasMore: boolean;
-  isLoadingLogs: boolean;
-  logFilters: AuditLogFilters;
-  setLogFilters: (filters: AuditLogFilters) => void;
-  loadAuditLogs: (filters?: AuditLogFilters) => Promise<void>;
+  auditLogs: PagedList<AuditLog, AuditLogFilters>;
   exportAuditLogs: (filters?: AuditLogFilters, format?: 'csv' | 'json') => Promise<Blob>;
 
   // Sessions
-  sessions: UserSession[];
-  sessionsTotal: number;
-  sessionsSummary: UserSessionListResponse['summary'];
-  isLoadingSessions: boolean;
-  sessionFilters: UserSessionFilters;
-  setSessionFilters: (filters: UserSessionFilters) => void;
-  loadSessions: (filters?: UserSessionFilters) => Promise<void>;
+  sessions: PagedList<UserSession, UserSessionFilters, UserSessionListResponse['summary']>;
   revokeSession: (sessionId: string) => Promise<void>;
   revokeAllOtherSessions: () => Promise<void>;
 
   // Suspicious Activity
-  suspiciousActivities: SuspiciousActivity[];
-  suspiciousActivitiesTotal: number;
-  suspiciousActivitiesSummary: SuspiciousActivityListResponse['summary'];
-  isLoadingSuspicious: boolean;
-  suspiciousFilters: SuspiciousActivityFilters;
-  setSuspiciousFilters: (filters: SuspiciousActivityFilters) => void;
-  loadSuspiciousActivities: (filters?: SuspiciousActivityFilters) => Promise<void>;
+  suspiciousActivities: PagedList<SuspiciousActivity, SuspiciousActivityFilters, SuspiciousActivityListResponse['summary']>;
   startInvestigation: (activityId: string) => Promise<void>;
   confirmThreat: (activityId: string, notes?: string) => Promise<void>;
   markSuspiciousFalsePositive: (activityId: string, reason?: string) => Promise<void>;
@@ -108,9 +85,7 @@ interface SecurityProviderProps {
 
 export function SecurityProvider({ children }: SecurityProviderProps) {
   // Security Events state
-  const [securityEvents, setSecurityEvents] = useState<SecurityEvent[]>([]);
-  const [securityEventsTotal, setSecurityEventsTotal] = useState(0);
-  const [securityEventsSummary, setSecurityEventsSummary] = useState<SecurityEventListResponse['summary']>({
+  const securityEvents = usePagedList(securityEventsApi.list, (answer) => answer.events, {
     total: 0,
     critical: 0,
     high: 0,
@@ -120,32 +95,21 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
     active: 0,
     acknowledged: 0,
     resolved: 0,
+    false_positive: 0,
   });
-  const [isLoadingEvents, setIsLoadingEvents] = useState(false);
-  const [eventFilters, setEventFilters] = useState<SecurityEventFilters>({});
 
   // Audit Logs state
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
-  const [auditLogsTotal, setAuditLogsTotal] = useState(0);
-  const [auditLogsHasMore, setAuditLogsHasMore] = useState(false);
-  const [isLoadingLogs, setIsLoadingLogs] = useState(false);
-  const [logFilters, setLogFilters] = useState<AuditLogFilters>({});
+  const auditLogs = usePagedList(auditLogApi.list, (answer) => answer.logs);
 
   // Sessions state
-  const [sessions, setSessions] = useState<UserSession[]>([]);
-  const [sessionsTotal, setSessionsTotal] = useState(0);
-  const [sessionsSummary, setSessionsSummary] = useState<UserSessionListResponse['summary']>({
+  const sessions = usePagedList(sessionsApi.list, (answer) => answer.sessions, {
     total: 0,
     active: 0,
     current: 0,
   });
-  const [isLoadingSessions, setIsLoadingSessions] = useState(false);
-  const [sessionFilters, setSessionFilters] = useState<UserSessionFilters>({});
 
   // Suspicious Activity state
-  const [suspiciousActivities, setSuspiciousActivities] = useState<SuspiciousActivity[]>([]);
-  const [suspiciousActivitiesTotal, setSuspiciousActivitiesTotal] = useState(0);
-  const [suspiciousActivitiesSummary, setSuspiciousActivitiesSummary] = useState<SuspiciousActivityListResponse['summary']>({
+  const suspiciousActivities = usePagedList(suspiciousActivityApi.list, (answer) => answer.activities, {
     total: 0,
     detected: 0,
     investigating: 0,
@@ -153,8 +117,6 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
     false_positive: 0,
     resolved: 0,
   });
-  const [isLoadingSuspicious, setIsLoadingSuspicious] = useState(false);
-  const [suspiciousFilters, setSuspiciousFilters] = useState<SuspiciousActivityFilters>({});
 
   // Statistics state
   const [securityStats, setSecurityStats] = useState<SecurityStats | null>(null);
@@ -166,106 +128,56 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
   const [isLoadingRules, setIsLoadingRules] = useState(false);
 
   // Security Events methods
-  const loadSecurityEvents = useCallback(async (filters?: SecurityEventFilters) => {
-    setIsLoadingEvents(true);
-    try {
-      const response = await securityEventsApi.list(filters);
-      setSecurityEvents(response.events);
-      setSecurityEventsTotal(response.total);
-      setSecurityEventsSummary(response.summary);
-    } finally {
-      setIsLoadingEvents(false);
-    }
-  }, []);
-
   const acknowledgeEvent = async (eventId: string) => {
-    const event = await securityEventsApi.acknowledge(eventId);
-    setSecurityEvents(prev => prev.map(e => e.id === eventId ? event : e));
+    await securityEventsApi.acknowledge(eventId);
+    await securityEvents.reload();
   };
 
   const resolveEvent = async (eventId: string, resolution?: string) => {
-    const event = await securityEventsApi.resolve(eventId, resolution);
-    setSecurityEvents(prev => prev.map(e => e.id === eventId ? event : e));
+    await securityEventsApi.resolve(eventId, resolution);
+    await securityEvents.reload();
   };
 
   const markEventFalsePositive = async (eventId: string, reason?: string) => {
-    const event = await securityEventsApi.markFalsePositive(eventId, reason);
-    setSecurityEvents(prev => prev.map(e => e.id === eventId ? event : e));
+    await securityEventsApi.markFalsePositive(eventId, reason);
+    await securityEvents.reload();
   };
 
   // Audit Logs methods
-  const loadAuditLogs = useCallback(async (filters?: AuditLogFilters) => {
-    setIsLoadingLogs(true);
-    try {
-      const response = await auditLogApi.list(filters);
-      setAuditLogs(response.logs);
-      setAuditLogsTotal(response.total);
-      setAuditLogsHasMore(response.has_more);
-    } finally {
-      setIsLoadingLogs(false);
-    }
-  }, []);
-
   const exportAuditLogs = async (filters?: AuditLogFilters, format: 'csv' | 'json' = 'csv') => {
     return await auditLogApi.export(filters, format);
   };
 
   // Sessions methods
-  const loadSessions = useCallback(async (filters?: UserSessionFilters) => {
-    setIsLoadingSessions(true);
-    try {
-      const response = await sessionsApi.list(filters);
-      setSessions(response.sessions);
-      setSessionsTotal(response.total);
-      setSessionsSummary(response.summary);
-    } finally {
-      setIsLoadingSessions(false);
-    }
-  }, []);
-
   const revokeSession = async (sessionId: string) => {
     await sessionsApi.revoke(sessionId);
-    setSessions(prev => prev.filter(s => s.id !== sessionId));
-    setSessionsTotal(prev => prev - 1);
+    await sessions.reload();
   };
 
   const revokeAllOtherSessions = async () => {
     await sessionsApi.revokeAllOthers();
-    // Reload sessions to get updated list
-    await loadSessions(sessionFilters);
+    await sessions.reload();
   };
 
   // Suspicious Activity methods
-  const loadSuspiciousActivities = useCallback(async (filters?: SuspiciousActivityFilters) => {
-    setIsLoadingSuspicious(true);
-    try {
-      const response = await suspiciousActivityApi.list(filters);
-      setSuspiciousActivities(response.activities);
-      setSuspiciousActivitiesTotal(response.total);
-      setSuspiciousActivitiesSummary(response.summary);
-    } finally {
-      setIsLoadingSuspicious(false);
-    }
-  }, []);
-
   const startInvestigation = async (activityId: string) => {
-    const activity = await suspiciousActivityApi.startInvestigation(activityId);
-    setSuspiciousActivities(prev => prev.map(a => a.id === activityId ? activity : a));
+    await suspiciousActivityApi.startInvestigation(activityId);
+    await suspiciousActivities.reload();
   };
 
   const confirmThreat = async (activityId: string, notes?: string) => {
-    const activity = await suspiciousActivityApi.confirmThreat(activityId, notes);
-    setSuspiciousActivities(prev => prev.map(a => a.id === activityId ? activity : a));
+    await suspiciousActivityApi.confirmThreat(activityId, notes);
+    await suspiciousActivities.reload();
   };
 
   const markSuspiciousFalsePositive = async (activityId: string, reason?: string) => {
-    const activity = await suspiciousActivityApi.markFalsePositive(activityId, reason);
-    setSuspiciousActivities(prev => prev.map(a => a.id === activityId ? activity : a));
+    await suspiciousActivityApi.markFalsePositive(activityId, reason);
+    await suspiciousActivities.reload();
   };
 
   const resolveSuspicious = async (activityId: string, resolution?: string) => {
-    const activity = await suspiciousActivityApi.resolve(activityId, resolution);
-    setSuspiciousActivities(prev => prev.map(a => a.id === activityId ? activity : a));
+    await suspiciousActivityApi.resolve(activityId, resolution);
+    await suspiciousActivities.reload();
   };
 
   // Statistics methods
@@ -319,45 +231,21 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
   const value: SecurityContextType = {
     // Security Events
     securityEvents,
-    securityEventsTotal,
-    securityEventsSummary,
-    isLoadingEvents,
-    eventFilters,
-    setEventFilters,
-    loadSecurityEvents,
     acknowledgeEvent,
     resolveEvent,
     markEventFalsePositive,
 
     // Audit Logs
     auditLogs,
-    auditLogsTotal,
-    auditLogsHasMore,
-    isLoadingLogs,
-    logFilters,
-    setLogFilters,
-    loadAuditLogs,
     exportAuditLogs,
 
     // Sessions
     sessions,
-    sessionsTotal,
-    sessionsSummary,
-    isLoadingSessions,
-    sessionFilters,
-    setSessionFilters,
-    loadSessions,
     revokeSession,
     revokeAllOtherSessions,
 
     // Suspicious Activity
     suspiciousActivities,
-    suspiciousActivitiesTotal,
-    suspiciousActivitiesSummary,
-    isLoadingSuspicious,
-    suspiciousFilters,
-    setSuspiciousFilters,
-    loadSuspiciousActivities,
     startInvestigation,
     confirmThreat,
     markSuspiciousFalsePositive,

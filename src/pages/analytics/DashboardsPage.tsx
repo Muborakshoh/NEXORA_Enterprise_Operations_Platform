@@ -4,24 +4,25 @@
  * Displays and manages analytics dashboards.
  */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { useAnalytics } from '../../app/providers/AnalyticsProvider';
 import { DashboardCard } from '../../shared/components/analytics';
-import { Button, Input, Modal } from '../../shared/components/ui';
+import { Button, ErrorAlert, Input, Modal, PagedListView } from '../../shared/components/ui';
+import { useAction } from '../../shared/hooks/useAction';
+import { useListFilters } from '../../shared/hooks/useListFilters';
 import type { CreateDashboardRequest } from '../../core/types/analytics';
 
 export function DashboardsPage() {
   const {
     dashboards,
-    dashboardsTotal,
-    isLoadingDashboards,
-    loadDashboards,
     createDashboard,
     deleteDashboard,
     setDefaultDashboard,
   } = useAnalytics();
 
+  const action = useAction();
+  const form = useAction();
   const [searchQuery, setSearchQuery] = useState('');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [formData, setFormData] = useState<CreateDashboardRequest>({
@@ -31,58 +32,42 @@ export function DashboardsPage() {
     is_default: false,
   });
 
-  useEffect(() => {
-    loadDashboards();
-  }, [loadDashboards]);
+  useListFilters(dashboards.load, { search: searchQuery });
 
-  const handleCreate = async () => {
-    try {
-      await createDashboard(formData);
-      setIsCreateModalOpen(false);
-      setFormData({
-        name: '',
-        description: '',
-        widgets: [],
-        is_default: false,
-      });
-    } catch (error) {
-      console.error('Failed to create dashboard:', error);
-    }
-  };
+  const handleCreate = () => form.run(async () => {
+    await createDashboard(formData);
+    setIsCreateModalOpen(false);
+    setFormData({
+      name: '',
+      description: '',
+      widgets: [],
+      is_default: false,
+    });
+  });
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
     if (!confirm('Are you sure you want to delete this dashboard?')) return;
     
-    try {
+    return action.run(async () => {
       await deleteDashboard(id);
-    } catch (error) {
-      console.error('Failed to delete dashboard:', error);
-    }
+    });
   };
 
-  const handleSetDefault = async (id: string) => {
-    try {
-      await setDefaultDashboard(id);
-    } catch (error) {
-      console.error('Failed to set default dashboard:', error);
-    }
-  };
-
-  const filteredDashboards = dashboards.filter(dashboard =>
-    dashboard.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    dashboard.description?.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const handleSetDefault = (id: string) => action.run(async () => {
+    await setDefaultDashboard(id);
+  });
 
   return (
     <div className="space-y-6">
+      <ErrorAlert message={action.error} onDismiss={action.clear} />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-text-primary">Dashboards</h1>
           <p className="text-text-muted mt-1">
-            Create and manage custom analytics dashboards ({dashboardsTotal} total)
+            Create and manage custom analytics dashboards ({dashboards.total} total)
           </p>
         </div>
-        <Button onClick={() => setIsCreateModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
+        <Button onClick={() => { form.clear(); setIsCreateModalOpen(true); }} icon={<Plus className="w-4 h-4" />}>
           Create Dashboard
         </Button>
       </div>
@@ -100,29 +85,27 @@ export function DashboardsPage() {
       </div>
 
       {/* Dashboards Grid */}
-      {isLoadingDashboards ? (
-        <div className="flex items-center justify-center h-64">
-          <div className="text-text-muted">Loading dashboards...</div>
-        </div>
-      ) : filteredDashboards.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-64 bg-surface-1 border border-border-subtle rounded-lg">
-          <p className="text-text-muted mb-4">No dashboards found</p>
-          <Button onClick={() => setIsCreateModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
-            Create First Dashboard
-          </Button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredDashboards.map(dashboard => (
-            <DashboardCard 
-              key={dashboard.id} 
-              dashboard={dashboard}
-              onDelete={() => handleDelete(dashboard.id)}
-              onSetDefault={() => handleSetDefault(dashboard.id)}
-            />
-          ))}
-        </div>
-      )}
+      <PagedListView
+        list={dashboards}
+        loadingText="Loading dashboards..."
+        empty={
+          <>
+            <p className="text-text-muted mb-4">No dashboards found</p>
+            <Button onClick={() => { form.clear(); setIsCreateModalOpen(true); }} icon={<Plus className="w-4 h-4" />}>
+              Create First Dashboard
+            </Button>
+          </>
+        }
+      >
+        {(dashboard) => (
+          <DashboardCard 
+            key={dashboard.id} 
+            dashboard={dashboard}
+            onDelete={() => handleDelete(dashboard.id)}
+            onSetDefault={() => handleSetDefault(dashboard.id)}
+          />
+        )}
+      </PagedListView>
 
       {/* Create Dashboard Modal */}
       <Modal
@@ -161,8 +144,9 @@ export function DashboardsPage() {
               Set as default dashboard
             </label>
           </div>
+          <ErrorAlert message={form.error} />
           <div className="flex gap-3 pt-4">
-            <Button onClick={handleCreate} variant="primary" className="flex-1">
+            <Button onClick={handleCreate} variant="primary" className="flex-1" disabled={form.isRunning}>
               Create Dashboard
             </Button>
             <Button onClick={() => setIsCreateModalOpen(false)} variant="secondary" className="flex-1">

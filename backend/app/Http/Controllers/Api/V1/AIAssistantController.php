@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class AIAssistantController extends Controller
 {
@@ -19,32 +20,18 @@ class AIAssistantController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $user = Auth::user();
-        $query = AIAssistant::where('organization_id', $user->organization_id);
+        $query = AIAssistant::where('organization_id', $request->user()->organization_id);
+        $this->applySearch($query, $request, ['name', 'description', 'model']);
+        $this->applyValues($query, $request, ['model']);
+        $this->applyFlag($query, $request, 'is_active');
 
-        if ($request->filled('search')) {
-            $query->where('name', 'ilike', '%' . $request->get('search') . '%');
-        }
-        if ($request->has('is_active')) {
-            $query->where('is_active', $request->boolean('is_active'));
-        }
-        if ($request->has('model')) {
-            $query->whereIn('model', (array) $request->get('model'));
-        }
-
-        $perPage = min(max((int) $request->get('per_page', 20), 1), 100);
-        $items = $query->orderBy('updated_at', 'desc')->paginate($perPage);
-
-        return response()->json([
-            'assistants' => $items->items(),
-            'total' => $items->total(),
-        ]);
+        return $this->page($request, $query->orderByDesc('created_at'), 'assistants');
     }
 
     public function show(Request $request, string $id): JsonResponse
     {
         $item = $this->orgModel($request, AIAssistant::class, $id);
-        return response()->json($item);
+        return $this->ok($item);
     }
 
     public function store(Request $request): JsonResponse
@@ -52,19 +39,26 @@ class AIAssistantController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
-            'model' => 'required|string',
+            'model' => 'required|string|max:255',
             'capabilities' => 'nullable|array',
+            'capabilities.*' => 'in:chat,analysis,prediction,anomaly_detection,recommendation,data_query,report_generation',
             'config' => 'nullable|array',
+            'config.temperature' => 'nullable|numeric|between:0,2',
+            'config.max_tokens' => 'nullable|integer|min:1',
+            'config.system_prompt' => 'nullable|string',
+            'config.context_window' => 'nullable|integer|min:1',
+            'config.tools_enabled' => 'nullable|boolean',
+            'config.allowed_tools' => 'nullable|array',
             'api_key' => 'nullable|string',
             'provider' => 'nullable|string|in:groq,gemini,custom',
-            'is_active' => 'nullable|boolean',
+            'is_active' => 'sometimes|boolean',
         ]);
 
         $validated['organization_id'] = Auth::user()->organization_id;
         $validated['created_by'] = Auth::id();
 
         $item = AIAssistant::create($validated);
-        return response()->json($item, 201);
+        return $this->ok($item->refresh(), 201);
     }
 
     public function update(Request $request, string $id): JsonResponse
@@ -75,21 +69,28 @@ class AIAssistantController extends Controller
             'name' => 'sometimes|string|max:255',
             'description' => 'nullable|string',
             'capabilities' => 'nullable|array',
+            'capabilities.*' => 'in:chat,analysis,prediction,anomaly_detection,recommendation,data_query,report_generation',
             'config' => 'nullable|array',
+            'config.temperature' => 'nullable|numeric|between:0,2',
+            'config.max_tokens' => 'nullable|integer|min:1',
+            'config.system_prompt' => 'nullable|string',
+            'config.context_window' => 'nullable|integer|min:1',
+            'config.tools_enabled' => 'nullable|boolean',
+            'config.allowed_tools' => 'nullable|array',
             'api_key' => 'nullable|string',
             'provider' => 'nullable|string|in:groq,gemini,custom',
-            'is_active' => 'nullable|boolean',
+            'is_active' => 'sometimes|boolean',
         ]);
 
         $item->update($validated);
-        return response()->json($item);
+        return $this->ok($item);
     }
 
     public function destroy(Request $request, string $id): JsonResponse
     {
         $item = $this->orgModel($request, AIAssistant::class, $id);
         $item->delete();
-        return response()->json(['message' => 'Assistant deleted']);
+        return $this->ok(null);
     }
 
     public function sendMessage(Request $request, string $id): JsonResponse
@@ -113,7 +114,7 @@ class AIAssistantController extends Controller
             $conversation = AIConversation::create([
                 'assistant_id' => $assistant->id,
                 'user_id' => Auth::id(),
-                'title' => substr($validated['message'], 0, 50),
+                'title' => Str::limit($validated['message'], 50, ''),
             ]);
         }
 
@@ -148,7 +149,7 @@ class AIAssistantController extends Controller
             'created_at' => now(),
         ]);
 
-        return response()->json([
+        return $this->ok([
             'message' => $responseMessage,
             'conversation_id' => $conversation->id,
         ]);
@@ -156,21 +157,18 @@ class AIAssistantController extends Controller
 
     public function conversations(Request $request): JsonResponse
     {
-        $user = Auth::user();
-        $items = AIConversation::where('user_id', $user->id)
-            ->with('assistant')
-            ->orderBy('updated_at', 'desc')
-            ->get();
+        $request->validate(['assistant_id' => 'nullable|uuid']);
 
-        return response()->json([
-            'conversations' => $items,
-        ]);
+        $query = AIConversation::where('user_id', $request->user()->id)->with('assistant');
+        $this->applyValues($query, $request, ['assistant_id']);
+
+        return $this->page($request, $query->orderByDesc('updated_at'), 'conversations');
     }
 
     public function showConversation(Request $request, string $id): JsonResponse
     {
-        $conversation = AIConversation::with('messages')->where('user_id', Auth::id())->findOrFail($id);
-        return response()->json($conversation);
+        $conversation = AIConversation::with(['messages' => fn ($q) => $q->orderBy('created_at')->orderBy('id')])->where('user_id', Auth::id())->findOrFail($id);
+        return $this->ok($conversation);
     }
 
     // ─── External API Methods ───────────────────────────────────────────────────
@@ -188,9 +186,12 @@ class AIAssistantController extends Controller
 
         // Build conversation history
         $history = AIMessage::where('conversation_id', $conversation->id)
-            ->orderBy('created_at', 'asc')
+            ->latest('created_at')
+            ->latest('id')
             ->limit(20)
-            ->get();
+            ->get()
+            ->reverse()
+            ->values();
 
         if ($provider === 'groq') {
             return $this->callGroqApi($apiKey, $assistant->model, $history, $message, $temperature, $maxTokens);

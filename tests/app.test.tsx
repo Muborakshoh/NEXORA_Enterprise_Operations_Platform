@@ -34,7 +34,7 @@ beforeEach(() => {
       return json({ success: true, data: { id: 'u1', name: 'Jane Roe', email: 'jane@example.test', role: 'owner', permissions: ['crm.view', 'security.view'] } });
     }
     if (url.pathname.endsWith('/security/events')) {
-      return json({ success: true, data: { data: [highEvent], total: 1 }, meta: { summary: {} } });
+      return json({ success: true, data: { events: [highEvent], total: 1, summary: {} } });
     }
     return json({ message: 'Not found' }, 404);
   }));

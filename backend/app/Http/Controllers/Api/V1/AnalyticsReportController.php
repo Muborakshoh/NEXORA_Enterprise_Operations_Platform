@@ -16,32 +16,21 @@ class AnalyticsReportController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $user = Auth::user();
-        $query = AnalyticsReport::where('organization_id', $user->organization_id);
-
-        if ($request->filled('search')) {
-            $query->where('name', 'ilike', '%' . $request->get('search') . '%');
-        }
-        if ($request->has('type')) {
-            $query->whereIn('type', (array) $request->get('type'));
-        }
-        if ($request->has('scheduled')) {
-            $query->whereNotNull('schedule');
+        $query = AnalyticsReport::where('organization_id', $request->user()->organization_id);
+        $this->applySearch($query, $request, ['name', 'description']);
+        $this->applyValues($query, $request, ['type', 'data_source']);
+        $scheduled = $this->flag($request, 'scheduled');
+        if ($scheduled !== null) {
+            $query->whereNull('schedule', not: $scheduled);
         }
 
-        $perPage = min(max((int) $request->get('per_page', 20), 1), 100);
-        $items = $query->orderBy('updated_at', 'desc')->paginate($perPage);
-
-        return response()->json([
-            'reports' => $items->items(),
-            'total' => $items->total(),
-        ]);
+        return $this->page($request, $query->orderByDesc('created_at'), 'reports');
     }
 
     public function show(Request $request, string $id): JsonResponse
     {
         $item = $this->orgModel($request, AnalyticsReport::class, $id);
-        return response()->json($item);
+        return $this->ok($item);
     }
 
     public function store(Request $request): JsonResponse
@@ -50,18 +39,26 @@ class AnalyticsReportController extends Controller
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'type' => 'required|string|in:custom,scheduled,on_demand,template',
-            'data_source' => 'required|string',
+            'data_source' => 'required|string|max:255',
             'query' => 'required|array',
             'schedule' => 'nullable|array',
+            'schedule.frequency' => 'required_with:schedule|in:daily,weekly,monthly,quarterly,yearly',
+            'schedule.enabled' => 'required_with:schedule|boolean',
+            'schedule.day_of_week' => 'nullable|integer|between:0,6',
+            'schedule.day_of_month' => 'nullable|integer|between:1,31',
+            'schedule.time' => 'nullable|date_format:H:i',
+            'schedule.timezone' => 'required_with:schedule|timezone',
             'format' => 'nullable|array',
+            'format.*' => 'in:pdf,csv,excel,json',
             'recipients' => 'nullable|array',
+            'recipients.*' => 'email',
         ]);
 
         $validated['organization_id'] = Auth::user()->organization_id;
         $validated['created_by'] = Auth::id();
 
         $item = AnalyticsReport::create($validated);
-        return response()->json($item, 201);
+        return $this->ok($item->refresh(), 201);
     }
 
     public function update(Request $request, string $id): JsonResponse
@@ -71,21 +68,29 @@ class AnalyticsReportController extends Controller
         $validated = $request->validate([
             'name' => 'sometimes|string|max:255',
             'description' => 'nullable|string',
-            'query' => 'nullable|array',
+            'query' => 'sometimes|required|array',
             'schedule' => 'nullable|array',
+            'schedule.frequency' => 'required_with:schedule|in:daily,weekly,monthly,quarterly,yearly',
+            'schedule.enabled' => 'required_with:schedule|boolean',
+            'schedule.day_of_week' => 'nullable|integer|between:0,6',
+            'schedule.day_of_month' => 'nullable|integer|between:1,31',
+            'schedule.time' => 'nullable|date_format:H:i',
+            'schedule.timezone' => 'required_with:schedule|timezone',
             'format' => 'nullable|array',
+            'format.*' => 'in:pdf,csv,excel,json',
             'recipients' => 'nullable|array',
+            'recipients.*' => 'email',
         ]);
 
         $item->update($validated);
-        return response()->json($item);
+        return $this->ok($item);
     }
 
     public function destroy(Request $request, string $id): JsonResponse
     {
         $item = $this->orgModel($request, AnalyticsReport::class, $id);
         $item->delete();
-        return response()->json(['message' => 'Report deleted']);
+        return $this->ok(null);
     }
 
     public function execute(Request $request, string $id): JsonResponse
@@ -99,7 +104,7 @@ class AnalyticsReportController extends Controller
             'status' => 'pending',
         ]);
 
-        return response()->json($execution, 201);
+        return $this->ok($execution->refresh(), 201);
     }
 
     public function toggleSchedule(Request $request, string $id): JsonResponse
@@ -107,17 +112,19 @@ class AnalyticsReportController extends Controller
         $item = $this->orgModel($request, AnalyticsReport::class, $id);
         $validated = $request->validate(['enabled' => 'required|boolean']);
 
-        $schedule = $item->schedule ?? [];
+        abort_if($item->schedule === null, 409, 'This report has no schedule.');
+
+        $schedule = $item->schedule;
         $schedule['enabled'] = $validated['enabled'];
         $item->update(['schedule' => $schedule]);
 
-        return response()->json($item);
+        return $this->ok($item);
     }
 
     public function showExecution(Request $request, string $executionId): JsonResponse
     {
         $execution = AnalyticsReportExecution::whereHas('report', fn ($q) => $q->where('organization_id', $request->user()->organization_id))
             ->findOrFail($executionId);
-        return response()->json($execution);
+        return $this->ok($execution);
     }
 }

@@ -22,6 +22,7 @@ import type {
   CreateReportRequest,
   UpdateReportRequest,
   ReportFilters,
+  ReportFormat,
   ReportExecution,
   Export,
   CreateExportRequest,
@@ -33,56 +34,38 @@ import type {
   AggregationResult,
   DataSource,
   AnalyticsStats,
+  TimeRange,
 } from '../../core/types/analytics';
+import { usePagedList, type PagedList } from '../../shared/hooks/usePagedList';
 
 interface AnalyticsContextType {
   // Dashboards
-  dashboards: AnalyticsDashboard[];
-  dashboardsTotal: number;
-  isLoadingDashboards: boolean;
-  dashboardFilters: DashboardFilters;
-  setDashboardFilters: (filters: DashboardFilters) => void;
-  loadDashboards: (filters?: DashboardFilters) => Promise<void>;
+  dashboards: PagedList<AnalyticsDashboard, DashboardFilters>;
   createDashboard: (data: CreateDashboardRequest) => Promise<AnalyticsDashboard>;
   updateDashboard: (id: string, data: UpdateDashboardRequest) => Promise<AnalyticsDashboard>;
   deleteDashboard: (id: string) => Promise<void>;
   setDefaultDashboard: (id: string) => Promise<AnalyticsDashboard>;
 
   // Reports
-  reports: Report[];
-  reportsTotal: number;
-  isLoadingReports: boolean;
-  reportFilters: ReportFilters;
-  setReportFilters: (filters: ReportFilters) => void;
-  loadReports: (filters?: ReportFilters) => Promise<void>;
+  reports: PagedList<Report, ReportFilters>;
   createReport: (data: CreateReportRequest) => Promise<Report>;
   updateReport: (id: string, data: UpdateReportRequest) => Promise<Report>;
   deleteReport: (id: string) => Promise<void>;
-  executeReport: (id: string, format?: string) => Promise<ReportExecution>;
+  executeReport: (id: string, format?: ReportFormat) => Promise<ReportExecution>;
   toggleReportSchedule: (id: string, enabled: boolean) => Promise<Report>;
 
   // Exports
-  exports: Export[];
-  exportsTotal: number;
-  isLoadingExports: boolean;
-  exportFilters: ExportFilters;
-  setExportFilters: (filters: ExportFilters) => void;
-  loadExports: (filters?: ExportFilters) => Promise<void>;
+  exports: PagedList<Export, ExportFilters>;
   createExport: (data: CreateExportRequest) => Promise<Export>;
   deleteExport: (id: string) => Promise<void>;
   downloadExport: (id: string) => Promise<Blob>;
 
   // Aggregations
-  aggregations: Aggregation[];
-  aggregationsTotal: number;
-  isLoadingAggregations: boolean;
-  aggregationFilters: AggregationFilters;
-  setAggregationFilters: (filters: AggregationFilters) => void;
-  loadAggregations: (filters?: AggregationFilters) => Promise<void>;
+  aggregations: PagedList<Aggregation, AggregationFilters>;
   createAggregation: (data: CreateAggregationRequest) => Promise<Aggregation>;
   updateAggregation: (id: string, data: UpdateAggregationRequest) => Promise<Aggregation>;
   deleteAggregation: (id: string) => Promise<void>;
-  executeAggregation: (id: string, timeRange?: any) => Promise<AggregationResult>;
+  executeAggregation: (id: string, timeRange?: TimeRange) => Promise<AggregationResult>;
 
   // Data Sources
   dataSources: DataSource[];
@@ -111,28 +94,16 @@ interface AnalyticsProviderProps {
 
 export function AnalyticsProvider({ children }: AnalyticsProviderProps) {
   // Dashboards state
-  const [dashboards, setDashboards] = useState<AnalyticsDashboard[]>([]);
-  const [dashboardsTotal, setDashboardsTotal] = useState(0);
-  const [isLoadingDashboards, setIsLoadingDashboards] = useState(false);
-  const [dashboardFilters, setDashboardFilters] = useState<DashboardFilters>({});
+  const dashboards = usePagedList(dashboardsApi.list, (answer) => answer.dashboards);
 
   // Reports state
-  const [reports, setReports] = useState<Report[]>([]);
-  const [reportsTotal, setReportsTotal] = useState(0);
-  const [isLoadingReports, setIsLoadingReports] = useState(false);
-  const [reportFilters, setReportFilters] = useState<ReportFilters>({});
+  const reports = usePagedList(reportsApi.list, (answer) => answer.reports);
 
   // Exports state
-  const [exports, setExports] = useState<Export[]>([]);
-  const [exportsTotal, setExportsTotal] = useState(0);
-  const [isLoadingExports, setIsLoadingExports] = useState(false);
-  const [exportFilters, setExportFilters] = useState<ExportFilters>({});
+  const exports = usePagedList(exportsApi.list, (answer) => answer.exports);
 
   // Aggregations state
-  const [aggregations, setAggregations] = useState<Aggregation[]>([]);
-  const [aggregationsTotal, setAggregationsTotal] = useState(0);
-  const [isLoadingAggregations, setIsLoadingAggregations] = useState(false);
-  const [aggregationFilters, setAggregationFilters] = useState<AggregationFilters>({});
+  const aggregations = usePagedList(aggregationsApi.list, (answer) => answer.aggregations);
 
   // Data Sources state
   const [dataSources, setDataSources] = useState<DataSource[]>([]);
@@ -143,109 +114,67 @@ export function AnalyticsProvider({ children }: AnalyticsProviderProps) {
   const [isLoadingStats, setIsLoadingStats] = useState(false);
 
   // Dashboards methods
-  const loadDashboards = useCallback(async (filters?: DashboardFilters) => {
-    setIsLoadingDashboards(true);
-    try {
-      const response = await dashboardsApi.list(filters);
-      setDashboards(response.dashboards);
-      setDashboardsTotal(response.total);
-    } finally {
-      setIsLoadingDashboards(false);
-    }
-  }, []);
-
   const createDashboard = async (data: CreateDashboardRequest) => {
     const dashboard = await dashboardsApi.create(data);
-    setDashboards(prev => [...prev, dashboard]);
-    setDashboardsTotal(prev => prev + 1);
+    await dashboards.reload();
     return dashboard;
   };
 
   const updateDashboard = async (id: string, data: UpdateDashboardRequest) => {
     const dashboard = await dashboardsApi.update(id, data);
-    setDashboards(prev => prev.map(d => d.id === id ? dashboard : d));
+    await dashboards.reload();
     return dashboard;
   };
 
   const deleteDashboard = async (id: string) => {
     await dashboardsApi.delete(id);
-    setDashboards(prev => prev.filter(d => d.id !== id));
-    setDashboardsTotal(prev => prev - 1);
+    await dashboards.reload();
   };
 
   const setDefaultDashboard = async (id: string) => {
     const dashboard = await dashboardsApi.setDefault(id);
-    setDashboards(prev => prev.map(d => ({
-      ...d,
-      is_default: d.id === id
-    })));
+    await dashboards.reload();
     return dashboard;
   };
 
   // Reports methods
-  const loadReports = useCallback(async (filters?: ReportFilters) => {
-    setIsLoadingReports(true);
-    try {
-      const response = await reportsApi.list(filters);
-      setReports(response.reports);
-      setReportsTotal(response.total);
-    } finally {
-      setIsLoadingReports(false);
-    }
-  }, []);
-
   const createReport = async (data: CreateReportRequest) => {
     const report = await reportsApi.create(data);
-    setReports(prev => [...prev, report]);
-    setReportsTotal(prev => prev + 1);
+    await reports.reload();
     return report;
   };
 
   const updateReport = async (id: string, data: UpdateReportRequest) => {
     const report = await reportsApi.update(id, data);
-    setReports(prev => prev.map(r => r.id === id ? report : r));
+    await reports.reload();
     return report;
   };
 
   const deleteReport = async (id: string) => {
     await reportsApi.delete(id);
-    setReports(prev => prev.filter(r => r.id !== id));
-    setReportsTotal(prev => prev - 1);
+    await reports.reload();
   };
 
-  const executeReport = async (id: string, format?: string) => {
+  const executeReport = async (id: string, format?: ReportFormat) => {
     return await reportsApi.execute(id, format);
   };
 
   const toggleReportSchedule = async (id: string, enabled: boolean) => {
     const report = await reportsApi.toggleSchedule(id, enabled);
-    setReports(prev => prev.map(r => r.id === id ? report : r));
+    await reports.reload();
     return report;
   };
 
   // Exports methods
-  const loadExports = useCallback(async (filters?: ExportFilters) => {
-    setIsLoadingExports(true);
-    try {
-      const response = await exportsApi.list(filters);
-      setExports(response.exports);
-      setExportsTotal(response.total);
-    } finally {
-      setIsLoadingExports(false);
-    }
-  }, []);
-
   const createExport = async (data: CreateExportRequest) => {
     const exportData = await exportsApi.create(data);
-    setExports(prev => [...prev, exportData]);
-    setExportsTotal(prev => prev + 1);
+    await exports.reload();
     return exportData;
   };
 
   const deleteExport = async (id: string) => {
     await exportsApi.delete(id);
-    setExports(prev => prev.filter(e => e.id !== id));
-    setExportsTotal(prev => prev - 1);
+    await exports.reload();
   };
 
   const downloadExport = async (id: string) => {
@@ -253,37 +182,24 @@ export function AnalyticsProvider({ children }: AnalyticsProviderProps) {
   };
 
   // Aggregations methods
-  const loadAggregations = useCallback(async (filters?: AggregationFilters) => {
-    setIsLoadingAggregations(true);
-    try {
-      const response = await aggregationsApi.list(filters);
-      setAggregations(response.aggregations);
-      setAggregationsTotal(response.total);
-    } finally {
-      setIsLoadingAggregations(false);
-    }
-  }, []);
-
   const createAggregation = async (data: CreateAggregationRequest) => {
     const aggregation = await aggregationsApi.create(data);
-    setAggregations(prev => [...prev, aggregation]);
-    setAggregationsTotal(prev => prev + 1);
+    await aggregations.reload();
     return aggregation;
   };
 
   const updateAggregation = async (id: string, data: UpdateAggregationRequest) => {
     const aggregation = await aggregationsApi.update(id, data);
-    setAggregations(prev => prev.map(a => a.id === id ? aggregation : a));
+    await aggregations.reload();
     return aggregation;
   };
 
   const deleteAggregation = async (id: string) => {
     await aggregationsApi.delete(id);
-    setAggregations(prev => prev.filter(a => a.id !== id));
-    setAggregationsTotal(prev => prev - 1);
+    await aggregations.reload();
   };
 
-  const executeAggregation = async (id: string, timeRange?: any) => {
+  const executeAggregation = async (id: string, timeRange?: TimeRange) => {
     return await aggregationsApi.execute(id, timeRange);
   };
 
@@ -312,11 +228,6 @@ export function AnalyticsProvider({ children }: AnalyticsProviderProps) {
   const value: AnalyticsContextType = {
     // Dashboards
     dashboards,
-    dashboardsTotal,
-    isLoadingDashboards,
-    dashboardFilters,
-    setDashboardFilters,
-    loadDashboards,
     createDashboard,
     updateDashboard,
     deleteDashboard,
@@ -324,11 +235,6 @@ export function AnalyticsProvider({ children }: AnalyticsProviderProps) {
 
     // Reports
     reports,
-    reportsTotal,
-    isLoadingReports,
-    reportFilters,
-    setReportFilters,
-    loadReports,
     createReport,
     updateReport,
     deleteReport,
@@ -337,22 +243,12 @@ export function AnalyticsProvider({ children }: AnalyticsProviderProps) {
 
     // Exports
     exports,
-    exportsTotal,
-    isLoadingExports,
-    exportFilters,
-    setExportFilters,
-    loadExports,
     createExport,
     deleteExport,
     downloadExport,
 
     // Aggregations
     aggregations,
-    aggregationsTotal,
-    isLoadingAggregations,
-    aggregationFilters,
-    setAggregationFilters,
-    loadAggregations,
     createAggregation,
     updateAggregation,
     deleteAggregation,

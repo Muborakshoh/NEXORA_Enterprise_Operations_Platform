@@ -192,6 +192,6 @@ class AuthTest extends TestCase
     {
         $this->get('/api/v1/auth/user')
             ->assertUnauthorized()
-            ->assertExactJson(['message' => 'Unauthenticated.']);
+            ->assertExactJson(['success' => false, 'message' => 'Unauthenticated.']);
     }
 }

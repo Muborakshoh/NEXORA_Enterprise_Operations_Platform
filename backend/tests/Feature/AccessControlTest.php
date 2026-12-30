@@ -261,8 +261,8 @@ class AccessControlTest extends TestCase
         }
         $this->assertGreaterThan(20, $checked);
 
-        $this->getJson('/api/v1/ai/anomaly/anomalies')->assertJsonPath('summary.total', 0);
-        $this->getJson('/api/v1/ai/tools/executions')->assertOk()->assertJsonCount(0, 'executions');
+        $this->getJson('/api/v1/ai/anomaly/anomalies')->assertJsonPath('data.summary.total', 0);
+        $this->getJson('/api/v1/ai/tools/executions')->assertOk()->assertJsonCount(0, 'data.executions');
     }
 
     public function test_client_supplied_organization_is_ignored(): void
@@ -388,9 +388,9 @@ class AccessControlTest extends TestCase
         $created = $this->postJson('/api/v1/ai/assistants', [
             'name' => 'A', 'model' => 'm', 'provider' => 'groq', 'api_key' => 'gsk_very_secret',
         ])->assertCreated();
-        $id = $created->json('id');
+        $id = $created->json('data.id');
 
-        $this->assertTrue($created->json('has_api_key'));
+        $this->assertTrue($created->json('data.has_api_key'));
         foreach ([$created, $this->getJson('/api/v1/ai/assistants'), $this->getJson("/api/v1/ai/assistants/$id")] as $response) {
             $this->assertStringNotContainsString('gsk_very_secret', $response->getContent());
         }

@@ -15,38 +15,18 @@ class AnalyticsExportController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $user = Auth::user();
-        $query = AnalyticsExport::where('organization_id', $user->organization_id);
+        $query = AnalyticsExport::where('organization_id', $request->user()->organization_id);
+        $this->applySearch($query, $request, ['name']);
+        $this->applyValues($query, $request, ['type', 'format', 'status']);
+        $this->applyDates($query, $request);
 
-        if ($request->has('type')) {
-            $query->whereIn('type', (array) $request->get('type'));
-        }
-        if ($request->has('format')) {
-            $query->whereIn('format', (array) $request->get('format'));
-        }
-        if ($request->has('status')) {
-            $query->whereIn('status', (array) $request->get('status'));
-        }
-        if ($request->filled('date_from')) {
-            $query->whereDate('created_at', '>=', $request->get('date_from'));
-        }
-        if ($request->filled('date_to')) {
-            $query->whereDate('created_at', '<=', $request->get('date_to'));
-        }
-
-        $perPage = min(max((int) $request->get('per_page', 20), 1), 100);
-        $items = $query->orderBy('updated_at', 'desc')->paginate($perPage);
-
-        return response()->json([
-            'exports' => $items->items(),
-            'total' => $items->total(),
-        ]);
+        return $this->page($request, $query->orderByDesc('created_at'), 'exports');
     }
 
     public function show(Request $request, string $id): JsonResponse
     {
         $item = $this->orgModel($request, AnalyticsExport::class, $id);
-        return response()->json($item);
+        return $this->ok($item);
     }
 
     public function store(Request $request): JsonResponse
@@ -55,9 +35,10 @@ class AnalyticsExportController extends Controller
             'name' => 'required|string|max:255',
             'type' => 'required|string|in:data,report,dashboard,custom',
             'format' => 'required|string|in:csv,excel,pdf,json,xml',
-            'data_source' => 'required|string',
+            'data_source' => 'required|string|max:255',
             'filters' => 'nullable|array',
             'columns' => 'nullable|array',
+            'columns.*' => 'string|max:100',
         ]);
 
         $validated['organization_id'] = Auth::user()->organization_id;
@@ -65,28 +46,26 @@ class AnalyticsExportController extends Controller
         $validated['status'] = 'pending';
 
         $item = AnalyticsExport::create($validated);
-        return response()->json($item, 201);
+        return $this->ok($item->refresh(), 201);
     }
 
     public function destroy(Request $request, string $id): JsonResponse
     {
         $item = $this->orgModel($request, AnalyticsExport::class, $id);
         $item->delete();
-        return response()->json(['message' => 'Export deleted']);
+        return $this->ok(null);
     }
 
     public function download(Request $request, string $id)
     {
         $export = $this->orgModel($request, AnalyticsExport::class, $id);
-        if ($export->status !== 'completed' || !$export->download_url) {
-            return response()->json(['message' => 'Export not ready'], 404);
-        }
+        abort_if($export->status !== 'completed' || ! $export->download_url, 409, 'The export is not ready yet.');
         return response()->download($export->download_url);
     }
 
     public function status(Request $request, string $id): JsonResponse
     {
         $item = $this->orgModel($request, AnalyticsExport::class, $id);
-        return response()->json($item);
+        return $this->ok($item);
     }
 }

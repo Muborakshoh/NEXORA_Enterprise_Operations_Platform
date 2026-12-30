@@ -13,59 +13,35 @@ class AIRecommendationController extends Controller
 {
     use ParsesFilters;
 
+    private const STATUSES = ['new', 'accepted', 'rejected', 'implemented'];
+
     public function index(Request $request): JsonResponse
     {
-        $user = Auth::user();
-        $query = AIRecommendation::where('organization_id', $user->organization_id);
+        $query = $this->recommendations($request);
+        $this->applySearch($query, $request, ['title', 'description']);
+        $this->applyValues($query, $request, ['type', 'category', 'impact', 'status']);
 
-        if ($request->has('type')) {
-            $query->whereIn('type', (array) $request->get('type'));
-        }
-        if ($request->has('category')) {
-            $query->whereIn('category', (array) $request->get('category'));
-        }
-        if ($request->has('impact')) {
-            $query->whereIn('impact', (array) $request->get('impact'));
-        }
-        if ($request->has('status')) {
-            $query->whereIn('status', (array) $request->get('status'));
-        }
-        if ($request->filled('search')) {
-            $query->where(function ($q) use ($request) {
-                $q->where('title', 'ilike', '%' . $request->get('search') . '%')
-                  ->orWhere('description', 'ilike', '%' . $request->get('search') . '%');
-            });
-        }
-
-        $perPage = min(max((int) $request->get('per_page', 20), 1), 100);
-        $items = $query->orderBy('created_at', 'desc')->paginate($perPage);
-
-        $summary = [
-            'total' => AIRecommendation::where('organization_id', $user->organization_id)->count(),
-            'new' => AIRecommendation::where('organization_id', $user->organization_id)->where('status', 'new')->count(),
-            'accepted' => AIRecommendation::where('organization_id', $user->organization_id)->where('status', 'accepted')->count(),
-            'rejected' => AIRecommendation::where('organization_id', $user->organization_id)->where('status', 'rejected')->count(),
-            'implemented' => AIRecommendation::where('organization_id', $user->organization_id)->where('status', 'implemented')->count(),
-        ];
-
-        return response()->json([
-            'recommendations' => $items->items(),
-            'total' => $items->total(),
-            'summary' => $summary,
+        return $this->page($request, $query->orderByDesc('created_at'), 'recommendations', [
+            'summary' => $this->countByStatus($this->recommendations($request), self::STATUSES),
         ]);
+    }
+
+    private function recommendations(Request $request)
+    {
+        return AIRecommendation::where('organization_id', $request->user()->organization_id);
     }
 
     public function show(Request $request, string $id): JsonResponse
     {
         $item = $this->orgModel($request, AIRecommendation::class, $id);
-        return response()->json($item);
+        return $this->ok($item);
     }
 
     public function accept(Request $request, string $id): JsonResponse
     {
         $item = $this->orgModel($request, AIRecommendation::class, $id);
         $item->update(['status' => 'accepted']);
-        return response()->json($item);
+        return $this->ok($item);
     }
 
     public function reject(Request $request, string $id): JsonResponse
@@ -76,17 +52,17 @@ class AIRecommendationController extends Controller
             'status' => 'rejected',
             'metadata' => array_merge($item->metadata ?? [], ['rejection_reason' => $validated['reason'] ?? null]),
         ]);
-        return response()->json($item);
+        return $this->ok($item);
     }
 
     public function implement(Request $request, string $id): JsonResponse
     {
         $item = $this->orgModel($request, AIRecommendation::class, $id);
         $item->update(['status' => 'implemented']);
-        return response()->json($item);
+        return $this->ok($item);
     }
 
-    public function refresh(): JsonResponse
+    public function refresh(Request $request): JsonResponse
     {
         $user = Auth::user();
         $orgId = $user->organization_id;
@@ -110,23 +86,8 @@ class AIRecommendationController extends Controller
             ]);
         }
 
-        $items = AIRecommendation::where('organization_id', $orgId)
-            ->where('status', 'new')
-            ->orderBy('created_at', 'desc')
-            ->paginate(20);
-
-        $summary = [
-            'total' => AIRecommendation::where('organization_id', $orgId)->count(),
-            'new' => AIRecommendation::where('organization_id', $orgId)->where('status', 'new')->count(),
-            'accepted' => AIRecommendation::where('organization_id', $orgId)->where('status', 'accepted')->count(),
-            'rejected' => AIRecommendation::where('organization_id', $orgId)->where('status', 'rejected')->count(),
-            'implemented' => AIRecommendation::where('organization_id', $orgId)->where('status', 'implemented')->count(),
-        ];
-
-        return response()->json([
-            'recommendations' => $items->items(),
-            'total' => $items->total(),
-            'summary' => $summary,
+        return $this->page($request, $this->recommendations($request)->where('status', 'new')->orderByDesc('created_at'), 'recommendations', [
+            'summary' => $this->countByStatus($this->recommendations($request), self::STATUSES),
         ]);
     }
 }

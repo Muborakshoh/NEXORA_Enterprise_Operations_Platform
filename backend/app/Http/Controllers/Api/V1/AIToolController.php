@@ -16,49 +16,35 @@ class AIToolController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $user = Auth::user();
-        $query = AITool::where('organization_id', $user->organization_id);
+        $query = AITool::where('organization_id', $request->user()->organization_id);
+        $this->applySearch($query, $request, ['name', 'description']);
+        $this->applyValues($query, $request, ['category']);
+        $this->applyFlag($query, $request, 'enabled');
 
-        if ($request->filled('search')) {
-            $query->where('name', 'ilike', '%' . $request->get('search') . '%');
-        }
-        if ($request->has('category')) {
-            $query->whereIn('category', (array) $request->get('category'));
-        }
-        if ($request->has('enabled')) {
-            $query->where('enabled', $request->boolean('enabled'));
-        }
-
-        $perPage = min(max((int) $request->get('per_page', 20), 1), 100);
-        $items = $query->orderBy('name')->paginate($perPage);
-
-        return response()->json([
-            'tools' => $items->items(),
-            'total' => $items->total(),
-        ]);
+        return $this->page($request, $query->orderBy('name'), 'tools');
     }
 
     public function show(Request $request, string $id): JsonResponse
     {
         $item = $this->orgModel($request, AITool::class, $id);
-        return response()->json($item);
+        return $this->ok($item);
     }
 
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'description' => 'nullable|string',
-            'category' => 'required|string',
+            'description' => 'required|string',
+            'category' => 'required|string|in:data_query,analysis,visualization,export,notification,automation,custom',
             'parameters' => 'nullable|array',
-            'return_type' => 'required|string',
-            'enabled' => 'nullable|boolean',
+            'return_type' => 'required|string|max:255',
+            'enabled' => 'sometimes|boolean',
         ]);
 
         $validated['organization_id'] = Auth::user()->organization_id;
 
         $item = AITool::create($validated);
-        return response()->json($item, 201);
+        return $this->ok($item->refresh(), 201);
     }
 
     public function update(Request $request, string $id): JsonResponse
@@ -69,18 +55,18 @@ class AIToolController extends Controller
             'name' => 'sometimes|string|max:255',
             'description' => 'sometimes|string',
             'parameters' => 'nullable|array',
-            'enabled' => 'nullable|boolean',
+            'enabled' => 'sometimes|boolean',
         ]);
 
         $item->update($validated);
-        return response()->json($item);
+        return $this->ok($item);
     }
 
     public function destroy(Request $request, string $id): JsonResponse
     {
         $item = $this->orgModel($request, AITool::class, $id);
         $item->delete();
-        return response()->json(['message' => 'Tool deleted']);
+        return $this->ok(null);
     }
 
     public function execute(Request $request, string $id): JsonResponse
@@ -102,18 +88,17 @@ class AIToolController extends Controller
             'created_at' => now(),
         ]);
 
-        return response()->json($execution, 201);
+        return $this->ok($execution->refresh(), 201);
     }
 
     public function executions(Request $request): JsonResponse
     {
-        $executions = AIToolExecution::with('tool')
-            ->whereHas('tool', fn ($q) => $q->where('organization_id', $request->user()->organization_id))
-            ->orderBy('created_at', 'desc')
-            ->paginate(20);
+        $request->validate(['tool_id' => 'nullable|uuid']);
 
-        return response()->json([
-            'executions' => $executions->items(),
-        ]);
+        $query = AIToolExecution::with('tool')
+            ->whereHas('tool', fn ($q) => $q->where('organization_id', $request->user()->organization_id));
+        $this->applyValues($query, $request, ['tool_id']);
+
+        return $this->page($request, $query->orderByDesc('created_at'), 'executions');
     }
 }

@@ -14,18 +14,18 @@ export interface SecurityEvent {
   title: string;
   description: string;
   source: SecurityEventSource;
-  user_id?: string;
-  user?: { id: string; name: string; email: string };
+  user_id: string | null;
+  user?: { id: string; name: string; email: string } | null;
   ip_address: string;
-  user_agent: string;
-  resource_type?: string;
-  resource_id?: string;
-  metadata?: Record<string, unknown>;
+  user_agent: string | null;
+  resource_type: string | null;
+  resource_id: string | null;
+  metadata: Record<string, unknown> | null;
   status: SecurityEventStatus;
   acknowledged: boolean;
-  acknowledged_by?: string;
-  acknowledged_at?: string;
-  resolved_at?: string;
+  acknowledged_by: string | null;
+  acknowledged_at: string | null;
+  resolved_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -75,6 +75,7 @@ export interface SecurityEventListResponse {
     active: number;
     acknowledged: number;
     resolved: number;
+    false_positive: number;
   };
 }
 
@@ -96,17 +97,17 @@ export interface AuditLog {
   id: string;
   organization_id: string;
   user_id: string;
-  user?: { id: string; name: string; email: string };
+  user?: { id: string; name: string; email: string } | null;
   action: AuditAction;
   resource_type: string;
-  resource_id?: string;
-  resource_name?: string;
-  old_values?: Record<string, unknown>;
-  new_values?: Record<string, unknown>;
+  resource_id: string | null;
+  resource_name: string | null;
+  old_values: Record<string, unknown> | null;
+  new_values: Record<string, unknown> | null;
   ip_address: string;
-  user_agent: string;
-  request_id?: string;
-  metadata?: Record<string, unknown>;
+  user_agent: string | null;
+  request_id: string | null;
+  metadata: Record<string, unknown> | null;
   created_at: string;
 }
 
@@ -146,7 +147,7 @@ export interface UserSession {
   id: string;
   organization_id: string;
   user_id: string;
-  user?: { id: string; name: string; email: string };
+  user?: { id: string; name: string; email: string } | null;
   ip_address: string;
   user_agent: string;
   device_type: 'desktop' | 'mobile' | 'tablet' | 'unknown';
@@ -175,6 +176,7 @@ export interface UserSessionListResponse {
 }
 
 export interface UserSessionFilters {
+  search?: string;
   user_id?: string;
   is_active?: boolean;
   device_type?: string[];
@@ -191,15 +193,15 @@ export interface SuspiciousActivity {
   confidence: number; // 0-100
   title: string;
   description: string;
-  user_id?: string;
-  user?: { id: string; name: string; email: string };
+  user_id: string | null;
+  user?: { id: string; name: string; email: string } | null;
   ip_address: string;
   indicators: SuspiciousIndicator[];
   status: SuspiciousActivityStatus;
   reviewed: boolean;
-  reviewed_by?: string;
-  reviewed_at?: string;
-  resolution?: string;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  resolution: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -238,6 +240,7 @@ export interface SuspiciousActivityListResponse {
 }
 
 export interface SuspiciousActivityFilters {
+  search?: string;
   type?: SuspiciousActivityType[];
   status?: SuspiciousActivityStatus[];
   user_id?: string;
@@ -268,7 +271,7 @@ export interface SecurityRule {
   id: string;
   organization_id: string;
   name: string;
-  description: string;
+  description: string | null;
   type: SecurityRuleType;
   enabled: boolean;
   conditions: SecurityRuleCondition[];

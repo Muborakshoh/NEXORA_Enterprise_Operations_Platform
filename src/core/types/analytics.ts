@@ -10,7 +10,7 @@ export interface AnalyticsDashboard {
   id: string;
   organization_id: string;
   name: string;
-  description?: string;
+  description: string | null;
   widgets: DashboardWidget[];
   layout: DashboardLayout;
   is_default: boolean;
@@ -97,17 +97,17 @@ export interface Report {
   id: string;
   organization_id: string;
   name: string;
-  description?: string;
+  description: string | null;
   type: ReportType;
   data_source: string;
   query: ReportQuery;
-  schedule?: ReportSchedule;
-  format: ReportFormat[];
-  recipients?: string[];
+  schedule: ReportSchedule | null;
+  format: ReportFormat[] | null;
+  recipients: string[] | null;
   created_by: string;
   created_at: string;
   updated_at: string;
-  last_generated_at?: string;
+  last_generated_at: string | null;
 }
 
 export type ReportType = 'custom' | 'scheduled' | 'on_demand' | 'template';
@@ -169,12 +169,12 @@ export interface ReportExecution {
   id: string;
   report_id: string;
   status: 'pending' | 'running' | 'completed' | 'failed';
-  started_at: string;
-  completed_at?: string;
-  error?: string;
-  result_url?: string;
+  started_at: string | null;
+  completed_at: string | null;
+  error: string | null;
+  result_url: string | null;
   format: ReportFormat;
-  file_size?: number;
+  file_size: number | null;
 }
 
 // ─── Export Types ───────────────────────────────────────────────────────────
@@ -187,14 +187,14 @@ export interface Export {
   format: ExportFormat;
   status: ExportStatus;
   data_source: string;
-  filters?: Record<string, unknown>;
-  columns?: string[];
+  filters: Record<string, unknown> | null;
+  columns: string[] | null;
   created_by: string;
   created_at: string;
-  completed_at?: string;
-  download_url?: string;
-  file_size?: number;
-  expires_at?: string;
+  completed_at: string | null;
+  download_url: string | null;
+  file_size: number | null;
+  expires_at: string | null;
 }
 
 export type ExportType = 'data' | 'report' | 'dashboard' | 'custom';
@@ -223,13 +223,13 @@ export interface Aggregation {
   id: string;
   organization_id: string;
   name: string;
-  description?: string;
+  description: string | null;
   data_source: string;
   metric: string;
   aggregation_type: AggregationType;
-  dimensions?: string[];
-  filters?: Record<string, unknown>;
-  time_granularity?: 'minute' | 'hour' | 'day' | 'week' | 'month' | 'quarter' | 'year';
+  dimensions: string[] | null;
+  filters: Record<string, unknown> | null;
+  time_granularity: 'minute' | 'hour' | 'day' | 'week' | 'month' | 'quarter' | 'year' | null;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -336,6 +336,7 @@ export interface ReportFilters {
 }
 
 export interface ExportFilters {
+  search?: string;
   type?: ExportType[];
   format?: ExportFormat[];
   status?: ExportStatus[];

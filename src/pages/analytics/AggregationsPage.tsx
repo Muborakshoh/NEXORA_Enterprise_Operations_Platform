@@ -4,24 +4,25 @@
  * Displays and manages data aggregations.
  */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { useAnalytics } from '../../app/providers/AnalyticsProvider';
 import { AggregationCard } from '../../shared/components/analytics';
-import { Button, Input, Modal } from '../../shared/components/ui';
+import { Button, ErrorAlert, Input, Modal, PagedListView } from '../../shared/components/ui';
+import { useAction } from '../../shared/hooks/useAction';
+import { useListFilters } from '../../shared/hooks/useListFilters';
 import type { CreateAggregationRequest, AggregationType } from '../../core/types/analytics';
 
 export function AggregationsPage() {
   const {
     aggregations,
-    aggregationsTotal,
-    isLoadingAggregations,
-    loadAggregations,
     createAggregation,
     deleteAggregation,
     executeAggregation,
   } = useAnalytics();
 
+  const action = useAction();
+  const form = useAction();
   const [searchQuery, setSearchQuery] = useState('');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [formData, setFormData] = useState<CreateAggregationRequest>({
@@ -32,60 +33,44 @@ export function AggregationsPage() {
     aggregation_type: 'sum',
   });
 
-  useEffect(() => {
-    loadAggregations();
-  }, [loadAggregations]);
+  useListFilters(aggregations.load, { search: searchQuery });
 
-  const handleCreate = async () => {
-    try {
-      await createAggregation(formData);
-      setIsCreateModalOpen(false);
-      setFormData({
-        name: '',
-        description: '',
-        data_source: '',
-        metric: '',
-        aggregation_type: 'sum',
-      });
-    } catch (error) {
-      console.error('Failed to create aggregation:', error);
-    }
-  };
+  const handleCreate = () => form.run(async () => {
+    await createAggregation(formData);
+    setIsCreateModalOpen(false);
+    setFormData({
+      name: '',
+      description: '',
+      data_source: '',
+      metric: '',
+      aggregation_type: 'sum',
+    });
+  });
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
     if (!confirm('Are you sure you want to delete this aggregation?')) return;
     
-    try {
+    return action.run(async () => {
       await deleteAggregation(id);
-    } catch (error) {
-      console.error('Failed to delete aggregation:', error);
-    }
+    });
   };
 
-  const handleExecute = async (id: string) => {
-    try {
-      const result = await executeAggregation(id);
-      alert(`Aggregation executed successfully. Found ${result.data.length} data points.`);
-    } catch (error) {
-      console.error('Failed to execute aggregation:', error);
-    }
-  };
-
-  const filteredAggregations = aggregations.filter(aggregation =>
-    aggregation.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    aggregation.description?.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const handleExecute = (id: string) => action.run(async () => {
+    const result = await executeAggregation(id);
+    alert(`Aggregation executed successfully. Found ${result.data.length} data points.`);
+  });
 
   return (
     <div className="space-y-6">
+      <ErrorAlert message={action.error} onDismiss={action.clear} />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-text-primary">Aggregations</h1>
           <p className="text-text-muted mt-1">
-            Create and manage data aggregations ({aggregationsTotal} total)
+            Create and manage data aggregations ({aggregations.total} total)
           </p>
         </div>
-        <Button onClick={() => setIsCreateModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
+        <Button onClick={() => { form.clear(); setIsCreateModalOpen(true); }} icon={<Plus className="w-4 h-4" />}>
           Create Aggregation
         </Button>
       </div>
@@ -103,29 +88,27 @@ export function AggregationsPage() {
       </div>
 
       {/* Aggregations Grid */}
-      {isLoadingAggregations ? (
-        <div className="flex items-center justify-center h-64">
-          <div className="text-text-muted">Loading aggregations...</div>
-        </div>
-      ) : filteredAggregations.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-64 bg-surface-1 border border-border-subtle rounded-lg">
-          <p className="text-text-muted mb-4">No aggregations found</p>
-          <Button onClick={() => setIsCreateModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
-            Create First Aggregation
-          </Button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredAggregations.map(aggregation => (
-            <AggregationCard 
-              key={aggregation.id} 
-              aggregation={aggregation}
-              onDelete={() => handleDelete(aggregation.id)}
-              onExecute={() => handleExecute(aggregation.id)}
-            />
-          ))}
-        </div>
-      )}
+      <PagedListView
+        list={aggregations}
+        loadingText="Loading aggregations..."
+        empty={
+          <>
+            <p className="text-text-muted mb-4">No aggregations found</p>
+            <Button onClick={() => { form.clear(); setIsCreateModalOpen(true); }} icon={<Plus className="w-4 h-4" />}>
+              Create First Aggregation
+            </Button>
+          </>
+        }
+      >
+        {(aggregation) => (
+          <AggregationCard 
+            key={aggregation.id} 
+            aggregation={aggregation}
+            onDelete={() => handleDelete(aggregation.id)}
+            onExecute={() => handleExecute(aggregation.id)}
+          />
+        )}
+      </PagedListView>
 
       {/* Create Aggregation Modal */}
       <Modal
@@ -181,8 +164,9 @@ export function AggregationsPage() {
               <option value="group_by">Group By</option>
             </select>
           </div>
+          <ErrorAlert message={form.error} />
           <div className="flex gap-3 pt-4">
-            <Button onClick={handleCreate} variant="primary" className="flex-1">
+            <Button onClick={handleCreate} variant="primary" className="flex-1" disabled={form.isRunning}>
               Create Aggregation
             </Button>
             <Button onClick={() => setIsCreateModalOpen(false)} variant="secondary" className="flex-1">

@@ -28,7 +28,7 @@ class AnalyticsStatsController extends Controller
             'active_dashboards' => AnalyticsDashboard::where('organization_id', $orgId)->where('is_default', true)->count(),
             'scheduled_reports' => AnalyticsReport::where('organization_id', $orgId)->whereNotNull('schedule')->count(),
             'pending_exports' => AnalyticsExport::where('organization_id', $orgId)->where('status', 'pending')->count(),
-            'data_sources_count' => count($registry->ids()),
+            'data_sources_count' => count($registry->idsFor($request->user())),
         ]);
     }
 }

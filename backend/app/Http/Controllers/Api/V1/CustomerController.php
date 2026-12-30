@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
 use Illuminate\Http\JsonResponse;
@@ -10,27 +11,20 @@ use Illuminate\Validation\Rule;
 
 class CustomerController extends Controller
 {
+    use ParsesFilters;
+
     /**
      * Display a listing of customers
      */
     public function index(Request $request): JsonResponse
     {
         $query = Customer::where('organization_id', $request->user()->organization_id)
-            ->with(['assignedUser', 'createdBy']);
+            ->with(['assignedUser:id,name,email', 'createdBy:id,name,email']);
 
         // Apply filters
-        if ($request->has('status')) {
-            $query->where('status', $request->status);
-        }
+        $this->applyValues($query, $request, ['status']);
 
-        if ($request->has('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'ilike', "%{$search}%")
-                    ->orWhere('email', 'ilike', "%{$search}%")
-                    ->orWhere('company', 'ilike', "%{$search}%");
-            });
-        }
+        $this->applySearch($query, $request, ['name', 'email', 'company']);
 
         $customers = $query->orderBy('created_at', 'desc')
             ->paginate(min(max((int) $request->get('per_page', 20), 1), 100));
@@ -52,7 +46,7 @@ class CustomerController extends Controller
             'phone' => 'nullable|string|max:50',
             'company' => 'nullable|string|max:255',
             'position' => 'nullable|string|max:255',
-            'status' => 'nullable|string|in:active,inactive,prospect,churned',
+            'status' => 'sometimes|string|in:active,inactive,prospect,churned',
             'tags' => 'nullable|array',
             'metadata' => 'nullable|array',
             'assigned_to' => ['nullable', 'uuid', Rule::exists('users', 'id')->where('organization_id', $request->user()->organization_id)],
@@ -61,11 +55,11 @@ class CustomerController extends Controller
         $validated['organization_id'] = $request->user()->organization_id;
         $validated['created_by'] = $request->user()->id;
 
-        $customer = Customer::create($validated);
+        $customer = Customer::create($validated)->refresh();
 
         return response()->json([
             'success' => true,
-            'data' => $customer->load(['assignedUser', 'createdBy']),
+            'data' => $customer->load(['assignedUser:id,name,email', 'createdBy:id,name,email']),
         ], 201);
     }
 
@@ -75,7 +69,7 @@ class CustomerController extends Controller
     public function show(Request $request, string $id): JsonResponse
     {
         $customer = Customer::where('organization_id', $request->user()->organization_id)
-            ->with(['assignedUser', 'createdBy', 'leads', 'deals', 'invoices'])
+            ->with(['assignedUser:id,name,email', 'createdBy:id,name,email', 'leads', 'deals', 'invoices'])
             ->findOrFail($id);
 
         return response()->json([
@@ -98,7 +92,7 @@ class CustomerController extends Controller
             'phone' => 'nullable|string|max:50',
             'company' => 'nullable|string|max:255',
             'position' => 'nullable|string|max:255',
-            'status' => 'nullable|string|in:active,inactive,prospect,churned',
+            'status' => 'sometimes|string|in:active,inactive,prospect,churned',
             'tags' => 'nullable|array',
             'metadata' => 'nullable|array',
             'assigned_to' => ['nullable', 'uuid', Rule::exists('users', 'id')->where('organization_id', $request->user()->organization_id)],
@@ -108,7 +102,7 @@ class CustomerController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => $customer->load(['assignedUser', 'createdBy']),
+            'data' => $customer->load(['assignedUser:id,name,email', 'createdBy:id,name,email']),
         ]);
     }
 

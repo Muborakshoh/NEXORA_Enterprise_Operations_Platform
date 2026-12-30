@@ -29,9 +29,9 @@ class AIAnomaly extends Model
     protected function casts(): array
     {
         return [
-            'value' => 'decimal:6',
-            'expected_value' => 'decimal:6',
-            'deviation' => 'decimal:6',
+            'value' => 'float',
+            'expected_value' => 'float',
+            'deviation' => 'float',
             'context' => 'array',
             'timestamp' => 'datetime',
             'created_at' => 'datetime',

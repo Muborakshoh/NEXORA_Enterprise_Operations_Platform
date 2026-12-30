@@ -29,7 +29,7 @@ beforeEach(async () => {
     '/auth/user': () => json({ success: true, data: user }),
     '/auth/login': () => json({ success: true, data: { user, token: 'fresh', expires_at: FUTURE } }),
     '/auth/logout': () => json({ success: true, data: {} }),
-    '/security/events': () => json({ success: true, data: { data: [], total: 0 }, meta: { summary: {} } }),
+    '/security/events': () => json({ success: true, data: { events: [], total: 0, summary: {} } }),
   };
   vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit) => {
     const path = new URL(input).pathname.replace('/api/v1', '');

@@ -6,6 +6,9 @@
 
 import React from 'react';
 
+export { ErrorAlert } from './ErrorAlert';
+export { PagedListView } from './PagedListView';
+
 // Button Component
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'ghost';

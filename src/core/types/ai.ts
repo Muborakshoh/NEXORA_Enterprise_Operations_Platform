@@ -10,10 +10,12 @@ export interface AIAssistant {
   id: string;
   organization_id: string;
   name: string;
-  description?: string;
+  description: string | null;
   model: AIModel;
-  capabilities: AICapability[];
-  config: AssistantConfig;
+  provider: 'groq' | 'gemini' | 'custom' | null;
+  has_api_key: boolean;
+  capabilities: AICapability[] | null;
+  config: Partial<AssistantConfig> | null;
   is_active: boolean;
   created_by: string;
   created_at: string;
@@ -46,8 +48,9 @@ export interface AIConversation {
   assistant_id: string;
   user_id: string;
   title: string;
-  messages: AIMessage[];
-  context?: Record<string, unknown>;
+  /** Only in the answer for a single conversation. */
+  messages?: AIMessage[];
+  context: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
 }
@@ -56,9 +59,9 @@ export interface AIMessage {
   id: string;
   role: 'user' | 'assistant' | 'system' | 'tool';
   content: string;
-  tool_calls?: ToolCall[];
-  tool_results?: ToolResult[];
-  metadata?: Record<string, unknown>;
+  tool_calls: ToolCall[] | null;
+  tool_results: ToolResult[] | null;
+  metadata: Record<string, unknown> | null;
   created_at: string;
 }
 
@@ -85,6 +88,7 @@ export interface CreateAssistantRequest {
   description?: string;
   model: AIModel;
   capabilities: AICapability[];
+  /** Write-only: the server never returns it. */
   api_key?: string;
   provider?: 'groq' | 'gemini' | 'custom';
   config?: Partial<AssistantConfig>;
@@ -106,7 +110,7 @@ export interface AITool {
   name: string;
   description: string;
   category: ToolCategory;
-  parameters: ToolParameter[];
+  parameters: ToolParameter[] | null;
   return_type: string;
   enabled: boolean;
   created_at: string;
@@ -155,9 +159,9 @@ export interface ToolExecution {
   id: string;
   tool_id: string;
   tool_name: string;
-  arguments: Record<string, unknown>;
-  result?: unknown;
-  error?: string;
+  arguments: Record<string, unknown> | null;
+  result: unknown | null;
+  error: string | null;
   execution_time_ms: number;
   created_at: string;
 }
@@ -168,15 +172,15 @@ export interface AIAnalytics {
   id: string;
   organization_id: string;
   name: string;
-  description?: string;
+  description: string | null;
   type: AnalyticsType;
   data_source: string;
   query: AnalyticsQuery;
-  schedule?: AnalyticsSchedule;
+  schedule: AnalyticsSchedule | null;
   created_by: string;
   created_at: string;
   updated_at: string;
-  last_run_at?: string;
+  last_run_at: string | null;
 }
 
 export type AnalyticsType = 
@@ -210,10 +214,10 @@ export interface AnalyticsResult {
   id: string;
   analytics_id: string;
   status: 'pending' | 'running' | 'completed' | 'failed';
-  result?: AnalyticsData;
-  error?: string;
+  result: AnalyticsData | null;
+  error: string | null;
   started_at: string;
-  completed_at?: string;
+  completed_at: string | null;
 }
 
 export interface AnalyticsData {
@@ -266,11 +270,11 @@ export interface AnomalyDetector {
   id: string;
   organization_id: string;
   name: string;
-  description?: string;
+  description: string | null;
   data_source: string;
   metric: string;
   algorithm: AnomalyAlgorithm;
-  config: AnomalyConfig;
+  config: Partial<AnomalyConfig> | null;
   enabled: boolean;
   created_by: string;
   created_at: string;
@@ -302,9 +306,9 @@ export interface Anomaly {
   deviation: number;
   severity: 'low' | 'medium' | 'high' | 'critical';
   status: 'detected' | 'investigating' | 'confirmed' | 'resolved' | 'false_positive';
-  context?: Record<string, unknown>;
+  context: Record<string, unknown> | null;
   created_at: string;
-  resolved_at?: string;
+  resolved_at: string | null;
 }
 
 export interface AnomalyListResponse {
@@ -351,13 +355,14 @@ export interface Recommendation {
   title: string;
   description: string;
   impact: 'low' | 'medium' | 'high' | 'critical';
+  /** 0 to 1 */
   confidence: number;
   source: string;
-  action_url?: string;
-  metadata?: Record<string, unknown>;
+  action_url: string | null;
+  metadata: Record<string, unknown> | null;
   status: 'new' | 'accepted' | 'rejected' | 'implemented';
   created_at: string;
-  expires_at?: string;
+  expires_at: string | null;
 }
 
 export type RecommendationType = 

@@ -4,24 +4,25 @@
  * Manage AI tools and execute them.
  */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { useAI } from '../../app/providers/AIProvider';
 import { ToolCard } from '../../shared/components/ai';
-import { Button, Input, Modal } from '../../shared/components/ui';
+import { Button, ErrorAlert, Input, Modal, PagedListView } from '../../shared/components/ui';
+import { useAction } from '../../shared/hooks/useAction';
+import { useListFilters } from '../../shared/hooks/useListFilters';
 import type { CreateToolRequest, ToolCategory } from '../../core/types/ai';
 
 export function AIToolsPage() {
   const {
     tools,
-    toolsTotal,
-    isLoadingTools,
-    loadTools,
     createTool,
     deleteTool,
     executeTool,
   } = useAI();
 
+  const action = useAction();
+  const form = useAction();
   const [searchQuery, setSearchQuery] = useState('');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isExecuteModalOpen, setIsExecuteModalOpen] = useState(false);
@@ -34,66 +35,50 @@ export function AIToolsPage() {
     return_type: 'object',
   });
 
-  useEffect(() => {
-    loadTools();
-  }, [loadTools]);
+  useListFilters(tools.load, { search: searchQuery });
 
-  const handleCreate = async () => {
-    try {
-      await createTool(formData);
-      setIsCreateModalOpen(false);
-      setFormData({
-        name: '',
-        description: '',
-        category: 'data_query',
-        parameters: [],
-        return_type: 'object',
-      });
-    } catch (error) {
-      console.error('Failed to create tool:', error);
-    }
-  };
+  const handleCreate = () => form.run(async () => {
+    await createTool(formData);
+    setIsCreateModalOpen(false);
+    setFormData({
+      name: '',
+      description: '',
+      category: 'data_query',
+      parameters: [],
+      return_type: 'object',
+    });
+  });
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
     if (!confirm('Are you sure you want to delete this tool?')) return;
     
-    try {
+    return action.run(async () => {
       await deleteTool(id);
-    } catch (error) {
-      console.error('Failed to delete tool:', error);
-    }
+    });
   };
 
-  const handleExecute = async (id: string) => {
+  const handleExecute = (id: string) => {
     setSelectedToolId(id);
     setIsExecuteModalOpen(true);
   };
 
-  const handleToolExecution = async () => {
-    try {
-      const result = await executeTool(selectedToolId, {});
-      alert(`Tool executed successfully!\nExecution time: ${result.execution_time_ms}ms`);
-      setIsExecuteModalOpen(false);
-    } catch (error) {
-      console.error('Failed to execute tool:', error);
-    }
-  };
-
-  const filteredTools = tools.filter(tool =>
-    tool.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    tool.description.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const handleToolExecution = () => action.run(async () => {
+    const result = await executeTool(selectedToolId, {});
+    alert(`Tool executed successfully!\nExecution time: ${result.execution_time_ms}ms`);
+    setIsExecuteModalOpen(false);
+  });
 
   return (
     <div className="space-y-6">
+      <ErrorAlert message={action.error} onDismiss={action.clear} />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-text-primary">AI Tools</h1>
           <p className="text-text-muted mt-1">
-            Manage and execute AI tools ({toolsTotal} total)
+            Manage and execute AI tools ({tools.total} total)
           </p>
         </div>
-        <Button onClick={() => setIsCreateModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
+        <Button onClick={() => { form.clear(); setIsCreateModalOpen(true); }} icon={<Plus className="w-4 h-4" />}>
           Create Tool
         </Button>
       </div>
@@ -111,29 +96,27 @@ export function AIToolsPage() {
       </div>
 
       {/* Tools Grid */}
-      {isLoadingTools ? (
-        <div className="flex items-center justify-center h-64">
-          <div className="text-text-muted">Loading tools...</div>
-        </div>
-      ) : filteredTools.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-64 bg-surface-1 border border-border-subtle rounded-lg">
-          <p className="text-text-muted mb-4">No tools found</p>
-          <Button onClick={() => setIsCreateModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
-            Create First Tool
-          </Button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredTools.map(tool => (
-            <ToolCard 
-              key={tool.id} 
-              tool={tool}
-              onDelete={() => handleDelete(tool.id)}
-              onExecute={() => handleExecute(tool.id)}
-            />
-          ))}
-        </div>
-      )}
+      <PagedListView
+        list={tools}
+        loadingText="Loading tools..."
+        empty={
+          <>
+            <p className="text-text-muted mb-4">No tools found</p>
+            <Button onClick={() => { form.clear(); setIsCreateModalOpen(true); }} icon={<Plus className="w-4 h-4" />}>
+              Create First Tool
+            </Button>
+          </>
+        }
+      >
+        {(tool) => (
+          <ToolCard 
+            key={tool.id} 
+            tool={tool}
+            onDelete={() => handleDelete(tool.id)}
+            onExecute={() => handleExecute(tool.id)}
+          />
+        )}
+      </PagedListView>
 
       {/* Create Tool Modal */}
       <Modal
@@ -185,8 +168,9 @@ export function AIToolsPage() {
             onChange={(e) => setFormData({ ...formData, return_type: e.target.value })}
             placeholder="object"
           />
+          <ErrorAlert message={form.error} />
           <div className="flex gap-3 pt-4">
-            <Button onClick={handleCreate} variant="primary" className="flex-1">
+            <Button onClick={handleCreate} variant="primary" className="flex-1" disabled={form.isRunning}>
               Create Tool
             </Button>
             <Button onClick={() => setIsCreateModalOpen(false)} variant="secondary" className="flex-1">
@@ -209,11 +193,12 @@ export function AIToolsPage() {
           <div className="bg-surface-2 border border-border-subtle rounded-lg p-4">
             <p className="text-xs text-text-muted mb-2">Tool:</p>
             <p className="text-sm text-text-primary font-mono">
-              {tools.find(t => t.id === selectedToolId)?.name}
+              {tools.items.find(t => t.id === selectedToolId)?.name}
             </p>
           </div>
+          <ErrorAlert message={action.error} />
           <div className="flex gap-3 pt-4">
-            <Button onClick={handleToolExecution} variant="primary" className="flex-1">
+            <Button onClick={handleToolExecution} variant="primary" className="flex-1" disabled={action.isRunning}>
               Execute
             </Button>
             <Button onClick={() => setIsExecuteModalOpen(false)} variant="secondary" className="flex-1">

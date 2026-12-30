@@ -37,6 +37,8 @@ class SuspiciousActivityController extends Controller
             $query->where('confidence', '>=', (int) $request->input('min_confidence'));
         }
 
+        $this->applySearch($query, $request, ['title', 'description', 'ip_address', 'user.name']);
+
         return $this->applyDates($query, $request);
     }
 

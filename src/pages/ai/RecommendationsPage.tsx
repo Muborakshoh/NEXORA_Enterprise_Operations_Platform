@@ -4,83 +4,60 @@
  * View and manage AI-generated recommendations.
  */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Search, Lightbulb, RefreshCw } from 'lucide-react';
 import { useAI } from '../../app/providers/AIProvider';
 import { RecommendationCard } from '../../shared/components/ai';
-import { Button, Input } from '../../shared/components/ui';
+import { Button, ErrorAlert, Input, PagedListView } from '../../shared/components/ui';
+import { useAction } from '../../shared/hooks/useAction';
+import { useListFilters } from '../../shared/hooks/useListFilters';
 
 export function RecommendationsPage() {
   const {
     recommendations,
-    recommendationsTotal,
-    recommendationsSummary,
-    isLoadingRecommendations,
-    loadRecommendations,
     acceptRecommendation,
     rejectRecommendation,
     markImplemented,
     refreshRecommendations,
   } = useAI();
 
+  const action = useAction();
   const [searchQuery, setSearchQuery] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  useEffect(() => {
-    loadRecommendations();
-  }, [loadRecommendations]);
+  useListFilters(recommendations.load, { search: searchQuery });
 
-  const handleAccept = async (id: string) => {
-    try {
-      await acceptRecommendation(id);
-    } catch (error) {
-      console.error('Failed to accept recommendation:', error);
-    }
-  };
+  const handleAccept = (id: string) => action.run(async () => {
+    await acceptRecommendation(id);
+  });
 
-  const handleReject = async (id: string) => {
+  const handleReject = (id: string) => {
     const reason = prompt('Reason for rejection (optional):');
     if (reason === null) return; // User cancelled
     
-    try {
+    return action.run(async () => {
       await rejectRecommendation(id, reason || undefined);
-    } catch (error) {
-      console.error('Failed to reject recommendation:', error);
-    }
+    });
   };
 
-  const handleMarkImplemented = async (id: string) => {
-    try {
-      await markImplemented(id);
-    } catch (error) {
-      console.error('Failed to mark as implemented:', error);
-    }
-  };
+  const handleMarkImplemented = (id: string) => action.run(async () => {
+    await markImplemented(id);
+  });
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
-    try {
-      await refreshRecommendations();
-      await loadRecommendations();
-    } catch (error) {
-      console.error('Failed to refresh recommendations:', error);
-    } finally {
-      setIsRefreshing(false);
-    }
+    await action.run(refreshRecommendations);
+    setIsRefreshing(false);
   };
-
-  const filteredRecommendations = recommendations.filter(rec =>
-    rec.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    rec.description.toLowerCase().includes(searchQuery.toLowerCase())
-  );
 
   return (
     <div className="space-y-6">
+      <ErrorAlert message={action.error} onDismiss={action.clear} />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-text-primary">Recommendations</h1>
           <p className="text-text-muted mt-1">
-            AI-generated recommendations for your organization ({recommendationsTotal} total)
+            AI-generated recommendations for your organization ({recommendations.total} total)
           </p>
         </div>
         <Button 
@@ -96,23 +73,23 @@ export function RecommendationsPage() {
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <div className="bg-surface-1 border border-border-subtle rounded-lg p-4">
           <p className="text-sm text-text-muted">Total</p>
-          <p className="text-2xl font-bold text-text-primary mt-1">{recommendationsSummary.total}</p>
+          <p className="text-2xl font-bold text-text-primary mt-1">{recommendations.summary.total}</p>
         </div>
         <div className="bg-surface-1 border border-border-subtle rounded-lg p-4">
           <p className="text-sm text-text-muted">New</p>
-          <p className="text-2xl font-bold text-blue-500 mt-1">{recommendationsSummary.new}</p>
+          <p className="text-2xl font-bold text-blue-500 mt-1">{recommendations.summary.new}</p>
         </div>
         <div className="bg-surface-1 border border-border-subtle rounded-lg p-4">
           <p className="text-sm text-text-muted">Accepted</p>
-          <p className="text-2xl font-bold text-green-500 mt-1">{recommendationsSummary.accepted}</p>
+          <p className="text-2xl font-bold text-green-500 mt-1">{recommendations.summary.accepted}</p>
         </div>
         <div className="bg-surface-1 border border-border-subtle rounded-lg p-4">
           <p className="text-sm text-text-muted">Rejected</p>
-          <p className="text-2xl font-bold text-red-500 mt-1">{recommendationsSummary.rejected}</p>
+          <p className="text-2xl font-bold text-red-500 mt-1">{recommendations.summary.rejected}</p>
         </div>
         <div className="bg-surface-1 border border-border-subtle rounded-lg p-4">
           <p className="text-sm text-text-muted">Implemented</p>
-          <p className="text-2xl font-bold text-purple-500 mt-1">{recommendationsSummary.implemented}</p>
+          <p className="text-2xl font-bold text-purple-500 mt-1">{recommendations.summary.implemented}</p>
         </div>
       </div>
 
@@ -129,29 +106,27 @@ export function RecommendationsPage() {
       </div>
 
       {/* Recommendations Grid */}
-      {isLoadingRecommendations ? (
-        <div className="flex items-center justify-center h-64">
-          <div className="text-text-muted">Loading recommendations...</div>
-        </div>
-      ) : filteredRecommendations.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-64 bg-surface-1 border border-border-subtle rounded-lg">
-          <Lightbulb className="w-12 h-12 text-text-muted mb-4" />
-          <p className="text-text-muted">No recommendations available</p>
-          <p className="text-xs text-text-muted mt-2">Click refresh to generate new recommendations</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredRecommendations.map(recommendation => (
-            <RecommendationCard 
-              key={recommendation.id} 
-              recommendation={recommendation}
-              onAccept={() => handleAccept(recommendation.id)}
-              onReject={() => handleReject(recommendation.id)}
-              onMarkImplemented={() => handleMarkImplemented(recommendation.id)}
-            />
-          ))}
-        </div>
-      )}
+      <PagedListView
+        list={recommendations}
+        loadingText="Loading recommendations..."
+        empty={
+          <>
+            <Lightbulb className="w-12 h-12 text-text-muted mb-4" />
+            <p className="text-text-muted">No recommendations available</p>
+            <p className="text-xs text-text-muted mt-2">Click refresh to generate new recommendations</p>
+          </>
+        }
+      >
+        {(recommendation) => (
+          <RecommendationCard 
+            key={recommendation.id} 
+            recommendation={recommendation}
+            onAccept={() => handleAccept(recommendation.id)}
+            onReject={() => handleReject(recommendation.id)}
+            onMarkImplemented={() => handleMarkImplemented(recommendation.id)}
+          />
+        )}
+      </PagedListView>
     </div>
   );
 }

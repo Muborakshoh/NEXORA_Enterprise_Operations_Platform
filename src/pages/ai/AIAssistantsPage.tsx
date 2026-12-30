@@ -4,11 +4,14 @@
  * Manage AI assistants with API key validation and dynamic model loading.
  */
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Plus, Search, Key, ExternalLink, Check, AlertCircle, Loader2 } from 'lucide-react';
 import { useAI } from '../../app/providers/AIProvider';
 import { AssistantCard } from '../../shared/components/ai';
-import { Button, Input, Modal } from '../../shared/components/ui';
+import { Button, ErrorAlert, Input, Modal, PagedListView } from '../../shared/components/ui';
+import { useAction } from '../../shared/hooks/useAction';
+import { useListFilters } from '../../shared/hooks/useListFilters';
 import type { CreateAssistantRequest } from '../../core/types/ai';
 
 interface AIModelInfo {
@@ -50,16 +53,16 @@ const API_PROVIDERS = [
 type ProviderId = typeof API_PROVIDERS[number]['id'];
 
 export function AIAssistantsPage() {
+  const navigate = useNavigate();
   const {
     assistants,
-    assistantsTotal,
-    isLoadingAssistants,
-    loadAssistants,
     createAssistant,
     deleteAssistant,
     updateAssistant,
   } = useAI();
 
+  const action = useAction();
+  const form = useAction();
   const [searchQuery, setSearchQuery] = useState('');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState<ProviderId>('groq');
@@ -84,9 +87,7 @@ export function AIAssistantsPage() {
     },
   });
 
-  useEffect(() => {
-    loadAssistants();
-  }, [loadAssistants]);
+  useListFilters(assistants.load, { search: searchQuery });
 
   const provider = API_PROVIDERS.find(p => p.id === selectedProvider) || API_PROVIDERS[0];
 
@@ -180,15 +181,11 @@ export function AIAssistantsPage() {
     }));
   };
 
-  const handleCreate = async () => {
-    try {
-      await createAssistant({ ...formData, api_key: apiKey, provider: selectedProvider });
-      setIsCreateModalOpen(false);
-      resetForm();
-    } catch (error) {
-      console.error('Failed to create assistant:', error);
-    }
-  };
+  const handleCreate = () => form.run(async () => {
+    await createAssistant({ ...formData, api_key: apiKey, provider: selectedProvider });
+    setIsCreateModalOpen(false);
+    resetForm();
+  });
 
   const resetForm = () => {
     setFormData({
@@ -212,24 +209,19 @@ export function AIAssistantsPage() {
     setSelectedProvider('groq');
   };
 
-  const filteredAssistants = assistants.filter(a =>
-    a.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    a.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    a.model.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
   const canCreate = formData.name.trim() && formData.model && keyStatus === 'valid';
 
   return (
     <div className="space-y-6">
+      <ErrorAlert message={action.error} onDismiss={action.clear} />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-text-primary">AI Assistants</h1>
           <p className="text-text-muted mt-1">
-            Manage AI assistants and API keys ({assistantsTotal} total)
+            Manage AI assistants and API keys ({assistants.total} total)
           </p>
         </div>
-        <Button onClick={() => setIsCreateModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
+        <Button onClick={() => { form.clear(); setIsCreateModalOpen(true); }} icon={<Plus className="w-4 h-4" />}>
           Create Assistant
         </Button>
       </div>
@@ -269,32 +261,32 @@ export function AIAssistantsPage() {
       </div>
 
       {/* Assistants Grid */}
-      {isLoadingAssistants ? (
-        <div className="flex items-center justify-center h-64">
-          <div className="text-text-muted">Loading assistants...</div>
-        </div>
-      ) : filteredAssistants.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-64 bg-surface-1 border border-border-subtle rounded-lg">
-          <p className="text-text-muted mb-4">No assistants found</p>
-          <Button onClick={() => setIsCreateModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
-            Create First Assistant
-          </Button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredAssistants.map(assistant => (
-            <AssistantCard
-              key={assistant.id}
-              assistant={assistant}
-              onChat={() => window.location.href = `/ai/assistant?assistant=${assistant.id}`}
-              onDelete={() => {
-                if (confirm('Delete this assistant?')) deleteAssistant(assistant.id);
-              }}
-              onEdit={() => updateAssistant(assistant.id, { is_active: !assistant.is_active })}
-            />
-          ))}
-        </div>
-      )}
+      <PagedListView
+        list={assistants}
+        loadingText="Loading assistants..."
+        empty={
+          <>
+            <p className="text-text-muted mb-4">No assistants found</p>
+            <Button onClick={() => { form.clear(); setIsCreateModalOpen(true); }} icon={<Plus className="w-4 h-4" />}>
+              Create First Assistant
+            </Button>
+          </>
+        }
+      >
+        {(assistant) => (
+          <AssistantCard
+            key={assistant.id}
+            assistant={assistant}
+            onChat={() => navigate(`/ai/assistant?assistant=${assistant.id}`)}
+            onDelete={() => {
+              if (confirm('Delete this assistant?')) action.run(() => deleteAssistant(assistant.id));
+            }}
+            onEdit={() => action.run(async () => {
+              await updateAssistant(assistant.id, { is_active: !assistant.is_active });
+            })}
+          />
+        )}
+      </PagedListView>
 
       {/* Create Assistant Modal */}
       <Modal
@@ -458,8 +450,9 @@ export function AIAssistantsPage() {
             </div>
           </div>
 
+          <ErrorAlert message={form.error} />
           <div className="flex gap-3 pt-4">
-            <Button onClick={handleCreate} variant="primary" className="flex-1" disabled={!canCreate}>
+            <Button onClick={handleCreate} variant="primary" className="flex-1" disabled={!canCreate || form.isRunning}>
               Create Assistant
             </Button>
             <Button onClick={() => { setIsCreateModalOpen(false); resetForm(); }} variant="secondary" className="flex-1">

@@ -12,59 +12,32 @@ class SecurityEventController extends Controller
 {
     use ParsesFilters;
 
+    private const RELATIONS = ['user:id,name,email', 'acknowledgedByUser:id,name,email'];
+
     public function index(Request $request): JsonResponse
     {
-        $query = SecurityEvent::where('organization_id', $request->user()->organization_id)
-            ->with(['user', 'acknowledgedByUser']);
+        $request->validate(['user_id' => 'nullable|uuid']);
+        $events = fn () => SecurityEvent::where('organization_id', $request->user()->organization_id);
 
-        if ($severity = $this->csv($request, 'severity')) {
-            $query->whereIn('severity', $severity);
-        }
+        $query = $events()->with(self::RELATIONS);
+        $this->applyValues($query, $request, ['type', 'severity', 'source', 'status', 'user_id', 'ip_address']);
+        $this->applySearch($query, $request, ['title', 'description', 'ip_address']);
+        $this->applyDates($query, $request);
 
-        if ($status = $this->csv($request, 'status')) {
-            $query->whereIn('status', $status);
-        }
+        $severities = $events()->toBase()->selectRaw('severity, count(*) as c')->groupBy('severity')->pluck('c', 'severity');
 
-        if ($type = $this->csv($request, 'type')) {
-            $query->whereIn('type', $type);
-        }
-
-        if ($request->has('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('title', 'ilike', "%{$search}%")
-                    ->orWhere('description', 'ilike', "%{$search}%");
-            });
-        }
-
-        $events = $query->orderBy('created_at', 'desc')
-            ->paginate(min(max((int) $request->get('per_page', 20), 1), 100));
-
-        $summary = [
-            'total' => SecurityEvent::where('organization_id', $request->user()->organization_id)->count(),
-            'critical' => SecurityEvent::where('organization_id', $request->user()->organization_id)->where('severity', 'critical')->count(),
-            'high' => SecurityEvent::where('organization_id', $request->user()->organization_id)->where('severity', 'high')->count(),
-            'medium' => SecurityEvent::where('organization_id', $request->user()->organization_id)->where('severity', 'medium')->count(),
-            'low' => SecurityEvent::where('organization_id', $request->user()->organization_id)->where('severity', 'low')->count(),
-            'info' => SecurityEvent::where('organization_id', $request->user()->organization_id)->where('severity', 'info')->count(),
-            'active' => SecurityEvent::where('organization_id', $request->user()->organization_id)->where('status', 'active')->count(),
-            'acknowledged' => SecurityEvent::where('organization_id', $request->user()->organization_id)->where('status', 'acknowledged')->count(),
-            'resolved' => SecurityEvent::where('organization_id', $request->user()->organization_id)->where('status', 'resolved')->count(),
-        ];
-
-        return response()->json([
-            'success' => true,
-            'data' => $events,
-            'meta' => [
-                'summary' => $summary,
-            ],
+        return $this->page($request, $query->orderByDesc('created_at'), 'events', [
+            'summary' => $this->countByStatus($events(), ['active', 'acknowledged', 'resolved', 'false_positive'])
+                + collect(['critical', 'high', 'medium', 'low', 'info'])
+                    ->mapWithKeys(fn ($severity) => [$severity => (int) ($severities[$severity] ?? 0)])
+                    ->all(),
         ]);
     }
 
     public function show(Request $request, string $id): JsonResponse
     {
         $event = SecurityEvent::where('organization_id', $request->user()->organization_id)
-            ->with(['user', 'acknowledgedByUser'])
+            ->with(self::RELATIONS)
             ->findOrFail($id);
 
         return response()->json([
@@ -87,7 +60,7 @@ class SecurityEventController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => $event->load(['user', 'acknowledgedByUser']),
+            'data' => $event->load(self::RELATIONS),
         ]);
     }
 
@@ -110,7 +83,7 @@ class SecurityEventController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => $event->load(['user', 'acknowledgedByUser']),
+            'data' => $event->load(self::RELATIONS),
         ]);
     }
 
@@ -132,7 +105,7 @@ class SecurityEventController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => $event->load(['user', 'acknowledgedByUser']),
+            'data' => $event->load(self::RELATIONS),
         ]);
     }
 }

@@ -31,7 +31,7 @@ class AIRecommendation extends Model
     protected function casts(): array
     {
         return [
-            'confidence' => 'decimal:4',
+            'confidence' => 'float',
             'metadata' => 'array',
             'expires_at' => 'datetime',
         ];

@@ -42,7 +42,7 @@ class SecurityEventTest extends TestCase
         Sanctum::actingAs($user);
 
         foreach (['severity=critical,high', 'severity[]=critical&severity[]=high'] as $query) {
-            $severities = collect($this->getJson("/api/v1/security/events?{$query}")->assertOk()->json('data.data'))
+            $severities = collect($this->getJson("/api/v1/security/events?{$query}")->assertOk()->json('data.events'))
                 ->pluck('severity')->sort()->values()->all();
             $this->assertSame(['critical', 'high'], $severities);
         }

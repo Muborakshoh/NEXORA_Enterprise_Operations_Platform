@@ -38,14 +38,7 @@ class AuditLogController extends Controller
         if ($request->filled('ip_address')) {
             $query->where('ip_address', $request->input('ip_address'));
         }
-        if ($request->filled('search') && is_string($request->input('search'))) {
-            $search = '%' . $request->input('search') . '%';
-            $query->where(function ($q) use ($search) {
-                $q->where('resource_name', 'ilike', $search)
-                    ->orWhere('resource_type', 'ilike', $search)
-                    ->orWhere('action', 'ilike', $search);
-            });
-        }
+        $this->applySearch($query, $request, ['resource_name', 'resource_type', 'action', 'ip_address', 'user.name']);
 
         return $this->applyDates($query, $request);
     }

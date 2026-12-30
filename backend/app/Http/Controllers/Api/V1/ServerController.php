@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
 use App\Models\Server;
 use Illuminate\Http\JsonResponse;
@@ -9,27 +10,18 @@ use Illuminate\Http\Request;
 
 class ServerController extends Controller
 {
+    use ParsesFilters;
+
     public function index(Request $request): JsonResponse
     {
         $query = Server::where('organization_id', $request->user()->organization_id)
             ->withCount(['services', 'dockerContainers']);
 
-        if ($request->has('status')) {
-            $query->where('status', $request->status);
-        }
+        $this->applyValues($query, $request, ['status']);
 
-        if ($request->has('provider')) {
-            $query->where('provider', $request->provider);
-        }
+        $this->applyValues($query, $request, ['provider']);
 
-        if ($request->has('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'ilike', "%{$search}%")
-                    ->orWhere('hostname', 'ilike', "%{$search}%")
-                    ->orWhere('ip_address', 'ilike', "%{$search}%");
-            });
-        }
+        $this->applySearch($query, $request, ['name', 'hostname', 'ip_address']);
 
         $servers = $query->orderBy('created_at', 'desc')
             ->paginate(min(max((int) $request->get('per_page', 20), 1), 100));
@@ -71,7 +63,7 @@ class ServerController extends Controller
 
         $validated['organization_id'] = $request->user()->organization_id;
 
-        $server = Server::create($validated);
+        $server = Server::create($validated)->refresh();
 
         return response()->json([
             'success' => true,

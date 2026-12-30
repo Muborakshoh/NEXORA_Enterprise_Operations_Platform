@@ -100,14 +100,21 @@ export function onSessionRejected(callback: () => void): () => void {
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 interface RequestOptions {
-  params?: Record<string, string | number | boolean | undefined>;
+  /** Arrays are sent as a,b; undefined, null and '' are left out. */
+  params?: object;
   headers?: Record<string, string>;
   signal?: AbortSignal;
   /** Let the request finish even if the page is closed. */
   keepalive?: boolean;
   responseType?: 'json' | 'blob' | 'text';
-  /** true: вернуть весь ответ ({ success, data, meta }), а не только data */
-  envelope?: boolean;
+  /** Milliseconds, instead of the default from the configuration. */
+  timeout?: number;
+}
+
+/** crypto.randomUUID exists only on HTTPS and localhost. */
+function requestId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 class ApiClient {
@@ -122,14 +129,13 @@ class ApiClient {
   /**
    * Build full URL with query parameters
    */
-  private buildUrl(path: string, params?: Record<string, string | number | boolean | undefined>): string {
+  private buildUrl(path: string, params?: object): string {
     const url = new URL(`${this.baseUrl}${path}`, window.location.origin);
     
     if (params) {
       Object.entries(params).forEach(([key, value]) => {
-        if (value !== undefined) {
-          url.searchParams.append(key, String(value));
-        }
+        const text = Array.isArray(value) ? value.join(',') : String(value ?? '');
+        if (text !== '') url.searchParams.append(key, text);
       });
     }
 
@@ -139,11 +145,11 @@ class ApiClient {
   /**
    * Build request headers with authentication
    */
-  private buildHeaders(token: string | null, customHeaders?: Record<string, string>): Record<string, string> {
+  private buildHeaders(token: string | null, hasBody: boolean, customHeaders?: Record<string, string>): Record<string, string> {
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
+      ...(hasBody && { 'Content-Type': 'application/json' }),
       'Accept': 'application/json',
-      'X-Request-ID': crypto.randomUUID(),
+      'X-Request-ID': requestId(),
       ...customHeaders,
     };
 
@@ -205,48 +211,60 @@ class ApiClient {
   ): Promise<T> {
     const url = this.buildUrl(path, options?.params);
     const token = tokenManager.getAccessToken();
-    const headers = this.buildHeaders(token, options?.headers);
+    const headers = this.buildHeaders(token, body !== undefined, options?.headers);
 
+    // One signal for the timeout and the caller, so that neither disables the other.
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), this.timeout);
+    const abort = () => controller.abort();
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      abort();
+    }, options?.timeout ?? this.timeout);
+    if (options?.signal?.aborted) abort();
+    options?.signal?.addEventListener('abort', abort);
 
     try {
       const response = await fetch(url, {
         method,
         headers,
-        body: body ? JSON.stringify(body) : undefined,
-        signal: options?.signal || controller.signal,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        signal: controller.signal,
         keepalive: options?.keepalive,
       });
-
-      clearTimeout(timeoutId);
 
       if (!response.ok) {
         await this.handleError(response, token);
       }
 
-      // Handle different response types
-      if (options?.responseType === 'blob') {
-        return await response.blob() as any;
-      } else if (options?.responseType === 'text') {
-        return await response.text() as any;
-      } else {
-        const result = await response.json();
-        return options?.envelope ? result : (result.data ?? result);
-      }
+      if (options?.responseType === 'blob') return (await response.blob()) as T;
+      const text = await response.text();
+      if (options?.responseType === 'text') return text as T;
+      return this.parse<T>(text, response.status);
     } catch (error) {
-      clearTimeout(timeoutId);
-
-      if (error instanceof ApiClientError) {
-        throw error;
-      }
-
-      if (error instanceof DOMException && error.name === 'AbortError') {
-        throw new ApiClientError('TIMEOUT', 'Request timed out', 408);
-      }
-
+      if (error instanceof ApiClientError) throw error;
+      if (timedOut) throw new ApiClientError('TIMEOUT', 'The server took too long to answer. Please try again.', 408);
+      if (options?.signal?.aborted) throw new ApiClientError('ABORTED', 'The request was cancelled.', 0);
       throw new NetworkError();
+    } finally {
+      clearTimeout(timeoutId);
+      options?.signal?.removeEventListener('abort', abort);
     }
+  }
+
+  /** Unwraps {success, data}. An empty body (204) is undefined. */
+  private parse<T>(text: string, status: number): T {
+    if (text === '') return undefined as T;
+
+    let result: unknown;
+    try {
+      result = JSON.parse(text);
+    } catch {
+      throw new ApiClientError('INVALID_RESPONSE', 'The server sent an unexpected answer.', status);
+    }
+
+    const enveloped = typeof result === 'object' && result !== null && 'success' in result && 'data' in result;
+    return (enveloped ? (result as { data: unknown }).data : result) as T;
   }
 
   // Convenience methods
@@ -275,8 +293,8 @@ export const apiClient = new ApiClient();
 
 export function getErrorMessage(err: unknown): string {
   if (err instanceof ApiClientError) {
-    const first = err.details ? Object.values(err.details)[0]?.[0] : undefined;
-    return first || err.message;
+    const details = Object.values(err.details ?? {}).flat();
+    return details.length > 0 ? details.slice(0, 3).join(' ') : err.message;
   }
   if (err instanceof NetworkError) {
     return err.message;

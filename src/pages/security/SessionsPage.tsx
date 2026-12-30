@@ -4,66 +4,53 @@
  * Displays and manages user sessions.
  */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Search, LogOut } from 'lucide-react';
 import { useSecurity } from '../../app/providers/SecurityProvider';
 import { SessionCard } from '../../shared/components/security';
-import { Button, Input } from '../../shared/components/ui';
+import { Button, ErrorAlert, Input, PagedListView } from '../../shared/components/ui';
+import { useAction } from '../../shared/hooks/useAction';
+import { useListFilters } from '../../shared/hooks/useListFilters';
 
 export function SessionsPage() {
   const {
     sessions,
-    sessionsTotal,
-    sessionsSummary,
-    isLoadingSessions,
-    loadSessions,
     revokeSession,
     revokeAllOtherSessions,
   } = useSecurity();
 
+  const action = useAction();
   const [searchQuery, setSearchQuery] = useState('');
 
-  useEffect(() => {
-    loadSessions();
-  }, [loadSessions]);
+  useListFilters(sessions.load, { search: searchQuery });
 
-  const handleRevoke = async (sessionId: string) => {
+  const handleRevoke = (sessionId: string) => {
     if (!confirm('Are you sure you want to revoke this session?')) return;
     
-    try {
+    return action.run(async () => {
       await revokeSession(sessionId);
-    } catch (error) {
-      console.error('Failed to revoke session:', error);
-    }
+    });
   };
 
-  const handleRevokeAllOthers = async () => {
+  const handleRevokeAllOthers = () => {
     if (!confirm('Are you sure you want to revoke all other sessions? This will log you out from all other devices.')) return;
     
-    try {
+    return action.run(async () => {
       await revokeAllOtherSessions();
-    } catch (error) {
-      console.error('Failed to revoke all other sessions:', error);
-    }
+    });
   };
-
-  const filteredSessions = sessions.filter(session => {
-    return session.browser.toLowerCase().includes(searchQuery.toLowerCase()) ||
-           session.os.toLowerCase().includes(searchQuery.toLowerCase()) ||
-           session.ip_address.includes(searchQuery) ||
-           session.device_type.toLowerCase().includes(searchQuery.toLowerCase());
-  });
 
   return (
     <div className="space-y-6">
+      <ErrorAlert message={action.error} onDismiss={action.clear} />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-text-primary">Active Sessions</h1>
           <p className="text-text-muted mt-1">
-            Manage your active sessions ({sessionsTotal} total)
+            Manage your active sessions ({sessions.total} total)
           </p>
         </div>
-        {sessionsSummary.active > 1 && (
+        {sessions.summary.active > 1 && (
           <Button 
             variant="secondary" 
             onClick={handleRevokeAllOthers}
@@ -78,15 +65,15 @@ export function SessionsPage() {
       <div className="grid grid-cols-3 gap-4">
         <div className="bg-surface-1 border border-border-subtle rounded-lg p-4">
           <p className="text-sm text-text-muted">Total Sessions</p>
-          <p className="text-2xl font-bold text-text-primary mt-1">{sessionsSummary.total}</p>
+          <p className="text-2xl font-bold text-text-primary mt-1">{sessions.summary.total}</p>
         </div>
         <div className="bg-surface-1 border border-border-subtle rounded-lg p-4">
           <p className="text-sm text-text-muted">Active</p>
-          <p className="text-2xl font-bold text-green-500 mt-1">{sessionsSummary.active}</p>
+          <p className="text-2xl font-bold text-green-500 mt-1">{sessions.summary.active}</p>
         </div>
         <div className="bg-surface-1 border border-border-subtle rounded-lg p-4">
           <p className="text-sm text-text-muted">Current</p>
-          <p className="text-2xl font-bold text-blue-500 mt-1">{sessionsSummary.current}</p>
+          <p className="text-2xl font-bold text-blue-500 mt-1">{sessions.summary.current}</p>
         </div>
       </div>
 
@@ -103,25 +90,23 @@ export function SessionsPage() {
       </div>
 
       {/* Sessions Grid */}
-      {isLoadingSessions ? (
-        <div className="flex items-center justify-center h-64">
-          <div className="text-text-muted">Loading sessions...</div>
-        </div>
-      ) : filteredSessions.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-64 bg-surface-1 border border-border-subtle rounded-lg">
-          <p className="text-text-muted">No sessions found</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredSessions.map(session => (
-            <SessionCard 
-              key={session.id} 
-              session={session}
-              onRevoke={() => handleRevoke(session.id)}
-            />
-          ))}
-        </div>
-      )}
+      <PagedListView
+        list={sessions}
+        loadingText="Loading sessions..."
+        empty={
+          <>
+            <p className="text-text-muted">No sessions found</p>
+          </>
+        }
+      >
+        {(session) => (
+          <SessionCard 
+            key={session.id} 
+            session={session}
+            onRevoke={() => handleRevoke(session.id)}
+          />
+        )}
+      </PagedListView>
     </div>
   );
 }

@@ -4,25 +4,26 @@
  * Displays and manages analytics reports.
  */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { useAnalytics } from '../../app/providers/AnalyticsProvider';
 import { ReportCard } from '../../shared/components/analytics';
-import { Button, Input, Modal } from '../../shared/components/ui';
+import { Button, ErrorAlert, Input, Modal, PagedListView } from '../../shared/components/ui';
+import { useAction } from '../../shared/hooks/useAction';
+import { useListFilters } from '../../shared/hooks/useListFilters';
 import type { CreateReportRequest, ReportType, ReportFormat } from '../../core/types/analytics';
 
 export function ReportsPage() {
   const {
     reports,
-    reportsTotal,
-    isLoadingReports,
-    loadReports,
     createReport,
     deleteReport,
     executeReport,
     toggleReportSchedule,
   } = useAnalytics();
 
+  const action = useAction();
+  const form = useAction();
   const [searchQuery, setSearchQuery] = useState('');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [formData, setFormData] = useState<CreateReportRequest>({
@@ -37,72 +38,52 @@ export function ReportsPage() {
     format: ['pdf'],
   });
 
-  useEffect(() => {
-    loadReports();
-  }, [loadReports]);
+  useListFilters(reports.load, { search: searchQuery });
 
-  const handleCreate = async () => {
-    try {
-      await createReport(formData);
-      setIsCreateModalOpen(false);
-      setFormData({
-        name: '',
-        description: '',
-        type: 'on_demand',
-        data_source: '',
-        query: {
-          metrics: [],
-          dimensions: [],
-        },
-        format: ['pdf'],
-      });
-    } catch (error) {
-      console.error('Failed to create report:', error);
-    }
-  };
+  const handleCreate = () => form.run(async () => {
+    await createReport(formData);
+    setIsCreateModalOpen(false);
+    setFormData({
+      name: '',
+      description: '',
+      type: 'on_demand',
+      data_source: '',
+      query: {
+        metrics: [],
+        dimensions: [],
+      },
+      format: ['pdf'],
+    });
+  });
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
     if (!confirm('Are you sure you want to delete this report?')) return;
     
-    try {
+    return action.run(async () => {
       await deleteReport(id);
-    } catch (error) {
-      console.error('Failed to delete report:', error);
-    }
+    });
   };
 
-  const handleExecute = async (id: string) => {
-    try {
-      await executeReport(id);
-      alert('Report execution started');
-    } catch (error) {
-      console.error('Failed to execute report:', error);
-    }
-  };
+  const handleExecute = (id: string) => action.run(async () => {
+    await executeReport(id);
+    alert('Report execution started');
+  });
 
-  const handleToggleSchedule = async (id: string, enabled: boolean) => {
-    try {
-      await toggleReportSchedule(id, enabled);
-    } catch (error) {
-      console.error('Failed to toggle schedule:', error);
-    }
-  };
-
-  const filteredReports = reports.filter(report =>
-    report.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    report.description?.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const handleToggleSchedule = (id: string, enabled: boolean) => action.run(async () => {
+    await toggleReportSchedule(id, enabled);
+  });
 
   return (
     <div className="space-y-6">
+      <ErrorAlert message={action.error} onDismiss={action.clear} />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-text-primary">Reports</h1>
           <p className="text-text-muted mt-1">
-            Create and manage analytics reports ({reportsTotal} total)
+            Create and manage analytics reports ({reports.total} total)
           </p>
         </div>
-        <Button onClick={() => setIsCreateModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
+        <Button onClick={() => { form.clear(); setIsCreateModalOpen(true); }} icon={<Plus className="w-4 h-4" />}>
           Create Report
         </Button>
       </div>
@@ -120,30 +101,28 @@ export function ReportsPage() {
       </div>
 
       {/* Reports Grid */}
-      {isLoadingReports ? (
-        <div className="flex items-center justify-center h-64">
-          <div className="text-text-muted">Loading reports...</div>
-        </div>
-      ) : filteredReports.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-64 bg-surface-1 border border-border-subtle rounded-lg">
-          <p className="text-text-muted mb-4">No reports found</p>
-          <Button onClick={() => setIsCreateModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
-            Create First Report
-          </Button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredReports.map(report => (
-            <ReportCard 
-              key={report.id} 
-              report={report}
-              onDelete={() => handleDelete(report.id)}
-              onExecute={() => handleExecute(report.id)}
-              onToggleSchedule={() => handleToggleSchedule(report.id, !report.schedule?.enabled)}
-            />
-          ))}
-        </div>
-      )}
+      <PagedListView
+        list={reports}
+        loadingText="Loading reports..."
+        empty={
+          <>
+            <p className="text-text-muted mb-4">No reports found</p>
+            <Button onClick={() => { form.clear(); setIsCreateModalOpen(true); }} icon={<Plus className="w-4 h-4" />}>
+              Create First Report
+            </Button>
+          </>
+        }
+      >
+        {(report) => (
+          <ReportCard 
+            key={report.id} 
+            report={report}
+            onDelete={() => handleDelete(report.id)}
+            onExecute={() => handleExecute(report.id)}
+            onToggleSchedule={() => handleToggleSchedule(report.id, !report.schedule?.enabled)}
+          />
+        )}
+      </PagedListView>
 
       {/* Create Report Modal */}
       <Modal
@@ -222,8 +201,9 @@ export function ReportsPage() {
               ))}
             </div>
           </div>
+          <ErrorAlert message={form.error} />
           <div className="flex gap-3 pt-4">
-            <Button onClick={handleCreate} variant="primary" className="flex-1">
+            <Button onClick={handleCreate} variant="primary" className="flex-1" disabled={form.isRunning}>
               Create Report
             </Button>
             <Button onClick={() => setIsCreateModalOpen(false)} variant="secondary" className="flex-1">
