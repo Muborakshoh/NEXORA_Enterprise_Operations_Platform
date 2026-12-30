@@ -60,41 +60,33 @@ cd nexora
 ### 2. Настройка окружения
 
 ```bash
-# Backend
-cp backend/.env.example backend/.env
-cd backend
-php artisan key:generate
-cd ..
-
-# Frontend (опционально для локальной разработки)
 cp .env.example .env
 ```
+
+Задайте в `.env` свои `DB_PASSWORD` и `RABBITMQ_PASSWORD`. На Linux укажите в `HOST_UID` и `HOST_GID` вывод `id -u` и `id -g`. Файл `backend/.env` с ключом приложения создаётся автоматически.
 
 ### 3. Запуск через Docker
 
 ```bash
-# Запустить все сервисы
-docker-compose up -d
-
-# Проверить статус
-docker-compose ps
+docker compose up -d --build
+docker compose ps -a
 ```
 
-### 4. Инициализация базы данных
+Сервис `setup` ставит зависимости, создаёт ключ, выполняет миграции и завершается с кодом 0. Остальные сервисы должны быть в состоянии `healthy`.
+
+### 4. База данных
+
+Новые миграции применяются при каждом `docker compose up`. Вручную:
 
 ```bash
-# Выполнить миграции
-docker-compose exec app php artisan migrate
-
-# Запустить сидеры (опционально)
-docker-compose exec app php artisan db:seed
+docker compose exec app php artisan migrate
 ```
 
 ### 5. Доступ к приложению
 
-- **Frontend**: http://localhost:5173
+- **Frontend**: http://localhost:3000
 - **Backend API**: http://localhost:8000/api/v1
-- **RabbitMQ Management**: http://localhost:15672 (guest/guest)
+- **RabbitMQ Management**: http://localhost:15672 (логин `nexora`, пароль из `.env`)
 
 ## 📦 Структура проекта
 
@@ -126,7 +118,9 @@ nexora/
 │   ├── shared/              # Shared components
 │   └── layouts/             # Layout components
 │
-├── docker-compose.yml        # Docker orchestration
+├── docker/nginx/             # Конфигурация nginx
+├── docker-compose.yml        # Окружение разработки
+├── docker-compose.prod.yml   # Production
 ├── README.md                 # This file
 └── docs/                     # Documentation
 ```
@@ -296,16 +290,16 @@ php artisan test
 
 ```bash
 # Запустить все сервисы
-docker-compose up -d
+docker compose up -d
 
 # Остановить все сервисы
-docker-compose down
+docker compose down
 
 # Просмотр логов
-docker-compose logs -f app
+docker compose logs -f app
 
 # Выполнить команду в контейнере
-docker-compose exec app php artisan migrate
+docker compose exec app php artisan migrate
 ```
 
 ## 🧪 Тестирование
@@ -327,13 +321,13 @@ npm run test:watch
 
 ```bash
 # Запустить все тесты
-docker-compose exec app php artisan test
+docker compose exec app php artisan test
 
 # Запустить с покрытием
-docker-compose exec app php artisan test --coverage
+docker compose exec app php artisan test --coverage
 
 # Запустить конкретный тест
-docker-compose exec app php artisan test --filter CustomerControllerTest
+docker compose exec app php artisan test --filter CustomerControllerTest
 ```
 
 ## 📊 Мониторинг
@@ -345,75 +339,44 @@ docker-compose exec app php artisan test --filter CustomerControllerTest
 npm run dev
 
 # Backend логи
-docker-compose logs -f app
+docker compose logs -f app
 
 # Nginx логи
-docker-compose logs -f nginx
+docker compose logs -f nginx
 
 # Database логи
-docker-compose logs -f postgres
+docker compose logs -f postgres
 ```
 
 ### Health Checks
 
 ```bash
 # Проверить backend
-curl http://localhost:8000/api/health
+curl http://localhost:8000/up
 
 # Проверить database
-docker-compose exec postgres pg_isready
+docker compose exec postgres pg_isready
 
 # Проверить Redis
-docker-compose exec redis redis-cli ping
+docker compose exec redis redis-cli ping
 ```
 
 ## 🚀 Production Deployment
 
-### 1. Настройка окружения
-
-```env
-# Backend .env
-APP_ENV=production
-APP_DEBUG=false
-APP_URL=https://api.nexora.io
-
-# Database
-DB_PASSWORD=strong_password_here
-
-# Redis
-REDIS_PASSWORD=strong_password_here
-
-# RabbitMQ
-RABBITMQ_PASSWORD=strong_password_here
+```bash
+cp .env.production.example .env.production
 ```
 
-### 2. Оптимизация
+Заполните все пустые значения (команды для генерации указаны в файле) и запустите:
 
 ```bash
-# Backend оптимизация
-docker-compose exec app php artisan config:cache
-docker-compose exec app php artisan route:cache
-docker-compose exec app php artisan view:cache
-
-# Frontend сборка
-npm run build
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
 ```
 
-### 3. Безопасность
-
-- ✅ Включить HTTPS
-- ✅ Настроить firewall
-- ✅ Обновить все пароли
-- ✅ Включить rate limiting
-- ✅ Настроить CORS
-- ✅ Включить backup
-
-### 4. Мониторинг
-
-- Настроить health checks
-- Настроить алерты
-- Настроить backup базы данных
-- Настроить логирование
+- Наружу открыт только HTTP на `127.0.0.1:8080` (`HTTP_BIND`). HTTPS должен завершаться на прокси перед ним.
+- Миграции выполняет сервис `migrate` до старта приложения.
+- Кэш конфигурации и маршрутов строится при старте контейнера.
+- Резервное копирование томов `postgres-data` и `app-storage` нужно настроить отдельно.
 
 ## 📖 Документация
 

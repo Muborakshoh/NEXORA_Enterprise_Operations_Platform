@@ -23,49 +23,26 @@ cd nexora
 ### 2. Настройка окружения
 
 ```bash
-# Копировать .env.example в .env
-cp backend/.env.example backend/.env
-
-# Сгенерировать APP_KEY
-cd backend
-php artisan key:generate
+cp .env.example .env
 ```
+
+Задайте в `.env` свои `DB_PASSWORD` и `RABBITMQ_PASSWORD`. На Linux укажите в `HOST_UID` и `HOST_GID` вывод `id -u` и `id -g`. Файл `backend/.env` с ключом приложения создаётся автоматически.
 
 ### 3. Запуск через Docker
 
 ```bash
-# Вернуться в корень проекта
-cd ..
-
-# Запустить все сервисы
-docker-compose up -d
-
-# Проверить статус
-docker-compose ps
+docker compose up -d --build
+docker compose ps -a
 ```
 
-### 4. Инициализация базы данных
+Сервис `setup` ставит зависимости, создаёт ключ, выполняет миграции и завершается с кодом 0. Остальные сервисы должны быть в состоянии `healthy`.
+
+### 4. База данных
+
+Новые миграции применяются при каждом `docker compose up`. Вручную:
 
 ```bash
-# Выполнить миграции
-docker-compose exec app php artisan migrate
-
-# Запустить сидеры (опционально)
-docker-compose exec app php artisan db:seed
-```
-
-### 5. Оптимизация для production
-
-```bash
-# Очистить кэш
-docker-compose exec app php artisan config:clear
-docker-compose exec app php artisan cache:clear
-docker-compose exec app php artisan route:clear
-
-# Оптимизировать для production
-docker-compose exec app php artisan config:cache
-docker-compose exec app php artisan route:cache
-docker-compose exec app php artisan view:cache
+docker compose exec app php artisan migrate
 ```
 
 ## 🔧 Конфигурация
@@ -86,7 +63,7 @@ DB_HOST=postgres
 DB_PORT=5432
 DB_DATABASE=nexora
 DB_USERNAME=nexora
-DB_PASSWORD=secret
+DB_PASSWORD=change-me
 
 # Redis
 REDIS_HOST=redis
@@ -96,11 +73,11 @@ REDIS_PORT=6379
 # RabbitMQ
 RABBITMQ_HOST=rabbitmq
 RABBITMQ_PORT=5672
-RABBITMQ_USER=guest
-RABBITMQ_PASSWORD=guest
+RABBITMQ_USER=nexora
+RABBITMQ_PASSWORD=change-me
 
 # Frontend
-FRONTEND_URL=http://localhost:5173
+FRONTEND_URL=http://localhost:3000
 ```
 
 ## 📚 API Endpoints
@@ -309,13 +286,13 @@ Content-Type: application/json
 
 ```bash
 # Запустить все тесты
-docker-compose exec app php artisan test
+docker compose exec app php artisan test
 
 # Запустить с покрытием
-docker-compose exec app php artisan test --coverage
+docker compose exec app php artisan test --coverage
 
 # Запустить конкретный тест
-docker-compose exec app php artisan test --filter CustomerControllerTest
+docker compose exec app php artisan test --filter CustomerControllerTest
 ```
 
 ## 📊 Мониторинг
@@ -324,61 +301,41 @@ docker-compose exec app php artisan test --filter CustomerControllerTest
 
 ```bash
 # Просмотр логов приложения
-docker-compose logs -f app
+docker compose logs -f app
 
 # Просмотр логов Nginx
-docker-compose logs -f nginx
+docker compose logs -f nginx
 
 # Просмотр логов PostgreSQL
-docker-compose logs -f postgres
+docker compose logs -f postgres
 ```
 
 ### Очереди
 
 ```bash
-# Проверить статус очередей
-docker-compose exec app php artisan queue:monitor
+# Список упавших задач
+docker compose exec app php artisan queue:failed
 
 # Перезапустить worker
-docker-compose restart worker
+docker compose restart worker
 ```
 
 ## 🚀 Production Deployment
 
-### 1. Настройка окружения
-
-```env
-APP_ENV=production
-APP_DEBUG=false
-APP_URL=https://api.nexora.io
+```bash
+cp .env.production.example .env.production
 ```
 
-### 2. Оптимизация
+Заполните все пустые значения (команды для генерации указаны в файле) и запустите:
 
 ```bash
-# Оптимизировать автозагрузку
-composer install --optimize-autoloader --no-dev
-
-# Кэшировать конфигурацию
-php artisan config:cache
-php artisan route:cache
-php artisan view:cache
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
 ```
 
-### 3. Безопасность
-
-- Включить HTTPS
-- Настроить firewall
-- Обновить `.env` с production значениями
-- Включить rate limiting
-- Настроить CORS для production домена
-
-### 4. Мониторинг
-
-- Настроить health checks
-- Настроить алерты
-- Настроить backup базы данных
-- Настроить логирование
+- Наружу открыт только HTTP на `127.0.0.1:8080` (`HTTP_BIND`). HTTPS должен завершаться на прокси перед ним.
+- Миграции выполняет сервис `migrate` до старта приложения.
+- Кэш конфигурации и маршрутов строится при старте контейнера.
+- Резервное копирование томов `postgres-data` и `app-storage` нужно настроить отдельно.
 
 ## 📝 Документация API
 
@@ -386,7 +343,7 @@ API документация доступна через Swagger/OpenAPI:
 
 ```bash
 # Сгенерировать документацию
-docker-compose exec app php artisan l5-swagger:generate
+docker compose exec app php artisan l5-swagger:generate
 ```
 
 Документация будет доступна по адресу: `http://localhost:8000/api/documentation`
