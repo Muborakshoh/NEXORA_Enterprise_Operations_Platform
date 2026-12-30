@@ -169,6 +169,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
         Route::get('analytics/dashboards', [DashboardController::class, 'index']);
         Route::post('analytics/dashboards', [DashboardController::class, 'store']);
         Route::get('analytics/dashboards/{id}', [DashboardController::class, 'show']);
+        Route::get('analytics/dashboards/{id}/data', [DashboardController::class, 'data']);
         Route::put('analytics/dashboards/{id}', [DashboardController::class, 'update']);
         Route::delete('analytics/dashboards/{id}', [DashboardController::class, 'destroy']);
         Route::post('analytics/dashboards/{id}/set-default', [DashboardController::class, 'setDefault']);

@@ -357,6 +357,9 @@ final class DataSourceRegistry
         foreach ($source['fields'] as $name => $field) {
             $fields[] = [
                 'name' => $name,
+                'role' => $field['role'],
+                // An id of another record, which says nothing to a reader.
+                'is_reference' => $field['type'] === 'uuid',
                 'type' => $field['type'] === 'uuid' ? 'string' : $field['type'],
                 'description' => $field['description']
                     ?? (ucfirst($field['role']) . (! empty($field['money']) ? ' (money)' : '')),

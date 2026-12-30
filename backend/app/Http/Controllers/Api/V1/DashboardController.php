@@ -55,6 +55,30 @@ class DashboardController extends Controller
         return $this->ok($this->orgModel($request, AnalyticsDashboard::class, $id));
     }
 
+    /** Current figures of every widget. One that cannot be shown carries an error instead. */
+    public function data(Request $request, string $id): JsonResponse
+    {
+        $dashboard = $this->orgModel($request, AnalyticsDashboard::class, $id);
+        $readable = $this->registry->idsFor($request->user());
+
+        $results = [];
+        foreach ($dashboard->widgets ?? [] as $widget) {
+            if (! in_array($widget['config']['data_source'] ?? null, $readable, true)) {
+                $results[] = ['widget_id' => $widget['id'], 'error' => 'You do not have access to this data source.'];
+
+                continue;
+            }
+            try {
+                $results[] = ['widget_id' => $widget['id']]
+                    + $this->engine->run($dashboard->organization_id, $this->specification($widget['config']));
+            } catch (ValidationException $e) {
+                $results[] = ['widget_id' => $widget['id'], 'error' => $e->getMessage()];
+            }
+        }
+
+        return $this->ok(['widgets' => $results]);
+    }
+
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate($this->rules($request, false));
@@ -133,6 +157,19 @@ class DashboardController extends Controller
             ->update(['is_default' => false]);
     }
 
+    private function specification(array $config): array
+    {
+        return [
+            'data_source' => $config['data_source'],
+            'metric' => $config['metric'] ?? null,
+            'aggregation_type' => $config['aggregation'] ?? 'count',
+            'dimensions' => $config['dimensions'] ?? [],
+            'filters' => $config['filters'] ?? [],
+            'time_range' => $config['time_range'] ?? null,
+            'time_granularity' => $config['time_granularity'] ?? null,
+        ];
+    }
+
     /** A widget must describe a query the engine can actually run. */
     private function assertWidgetsRunnable(array $widgets): void
     {
@@ -140,14 +177,7 @@ class DashboardController extends Controller
             $config = $widget['config'];
 
             try {
-                $this->engine->plan([
-                    'data_source' => $config['data_source'],
-                    'metric' => $config['metric'] ?? null,
-                    'aggregation_type' => $config['aggregation'] ?? 'count',
-                    'dimensions' => $config['dimensions'] ?? [],
-                    'filters' => $config['filters'] ?? [],
-                    'time_range' => $config['time_range'] ?? null,
-                ]);
+                $this->engine->plan($this->specification($config));
             } catch (ValidationException $e) {
                 throw ValidationException::withMessages([
                     "widgets.{$index}.config" => collect($e->errors())->flatten()->all(),
@@ -179,6 +209,7 @@ class DashboardController extends Controller
             'widgets.*.config.dimensions.*' => ['string', 'max:100'],
             'widgets.*.config.time_range' => ['nullable', 'array'],
             'widgets.*.config.aggregation' => ['nullable', Rule::in(AggregationEngine::AGGREGATIONS)],
+            'widgets.*.config.time_granularity' => ['nullable', Rule::in(AggregationEngine::GRANULARITIES)],
             'widgets.*.config.filters' => ['nullable', 'array'],
             'widgets.*.config.display_options' => ['nullable', 'array'],
             'widgets.*.position' => ['required', 'array'],

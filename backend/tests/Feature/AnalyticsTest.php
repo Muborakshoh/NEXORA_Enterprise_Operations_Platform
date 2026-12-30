@@ -289,6 +289,27 @@ class AnalyticsTest extends TestCase
             ->assertStatus(422)->assertJsonValidationErrors('widgets.0.config');
     }
 
+    public function test_a_dashboard_shows_the_figures_of_its_widgets(): void
+    {
+        $user = $this->tenant('Alpha');
+        $this->tx($user, $this->account($user, 'USD'), 'income', '12.50');
+        Sanctum::actingAs($user);
+
+        $secret = ['id' => 'w2'] + $this->widget(['data_source' => 'audit_logs', 'metric' => null, 'aggregation' => 'count']);
+        $id = $this->postJson('/api/v1/analytics/dashboards', [
+            'name' => 'D', 'widgets' => [$this->widget(['time_granularity' => 'month']), $secret],
+        ])->assertCreated()->assertJsonPath('data.widgets.0.config.time_granularity', 'month')->json('data.id');
+
+        $data = $this->getJson("/api/v1/analytics/dashboards/{$id}/data")->assertOk()
+            ->assertJsonPath('data.widgets.0.data.0.value_exact', '12.50')->json('data.widgets');
+        $this->assertArrayHasKey('timestamp', $data[0]['data'][0]);
+        $this->assertArrayNotHasKey('error', $data[1]);
+
+        Sanctum::actingAs($this->createUser($user->organization, \App\Enums\Role::Member));
+        $this->getJson("/api/v1/analytics/dashboards/{$id}/data")->assertOk()
+            ->assertJsonPath('data.widgets.1', ['widget_id' => 'w2', 'error' => 'You do not have access to this data source.']);
+    }
+
     public function test_dashboards_are_isolated_between_organizations(): void
     {
         $userA = $this->tenant('Alpha');
