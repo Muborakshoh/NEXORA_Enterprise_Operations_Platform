@@ -11,5 +11,6 @@ storage/app/public/*
 !**/.gitignore
 tests
 phpunit.xml
+phpstan.neon
 .phpunit.*
 *.log
