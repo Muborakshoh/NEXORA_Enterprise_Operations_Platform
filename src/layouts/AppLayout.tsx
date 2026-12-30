@@ -7,15 +7,9 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, User, LogOut, Settings, ChevronRight } from 'lucide-react';
-import { apiClient } from '../core/api/client';
+import { useAuth } from '../app/providers/AuthProvider';
 import { securityEventsApi } from '../core/api/security';
 import type { SecurityEvent } from '../core/types/security';
-
-interface AppUser {
-  id: string;
-  name: string;
-  email: string;
-}
 
 function getPageTitle(pathname: string): string {
   const titles: Record<string, string> = {
@@ -48,7 +42,7 @@ export function AppLayout() {
   const navigate = useNavigate();
   const pageTitle = getPageTitle(location.pathname);
 
-  const [user, setUser] = useState<AppUser | null>(null);
+  const { user, logout } = useAuth();
   const [notifications, setNotifications] = useState<SecurityEvent[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
@@ -57,15 +51,6 @@ export function AppLayout() {
 
   const notificationsRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
-
-  // Load user
-  const loadUser = useCallback(async () => {
-    try {
-      setUser(await apiClient.get<AppUser>('/auth/user'));
-    } catch {
-      // User not authenticated, redirect to login
-    }
-  }, []);
 
   // Load notifications (critical + high security events)
   const loadNotifications = useCallback(async () => {
@@ -81,9 +66,8 @@ export function AppLayout() {
   }, []);
 
   useEffect(() => {
-    loadUser();
     loadNotifications();
-  }, [loadUser, loadNotifications]);
+  }, [loadNotifications]);
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -98,16 +82,6 @@ export function AppLayout() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
-
-  const handleLogout = async () => {
-    try {
-      await apiClient.post('/auth/logout');
-    } catch {
-      // Ignore error
-    }
-    localStorage.removeItem('token');
-    navigate('/login');
-  };
 
   const markAllAsRead = () => {
     setUnreadCount(0);
@@ -314,7 +288,7 @@ export function AppLayout() {
                 aria-label="Profile menu"
               >
                 <div className="w-8 h-8 bg-accent-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
-                  {user ? getInitials(user.name) : 'A'}
+                  {getInitials(user?.name ?? '')}
                 </div>
               </button>
 
@@ -323,14 +297,14 @@ export function AppLayout() {
                   <div className="px-4 py-3 border-b border-border-subtle">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 bg-accent-500 rounded-full flex items-center justify-center text-white text-base font-medium">
-                        {user ? getInitials(user.name) : 'A'}
+                        {getInitials(user?.name ?? '')}
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-semibold text-text-primary truncate">
-                          {user?.name || 'Admin User'}
+                          {user?.name}
                         </p>
                         <p className="text-xs text-text-muted truncate">
-                          {user?.email || 'admin@nexora.local'}
+                          {user?.email}
                         </p>
                       </div>
                     </div>
@@ -360,7 +334,7 @@ export function AppLayout() {
                   <div className="border-t border-border-subtle py-1">
                     <button
                       className="w-full flex items-center gap-3 px-4 py-2 text-sm text-red-500 hover:text-red-600 hover:bg-red-50 transition-colors"
-                      onClick={handleLogout}
+                      onClick={() => void logout()}
                     >
                       <LogOut className="w-4 h-4" />
                       Sign out

@@ -21,9 +21,6 @@ export const config = {
   /** Auth token storage key */
   tokenStorageKey: 'nexora_auth_token',
 
-  /** Refresh token storage key */
-  refreshTokenStorageKey: 'nexora_refresh_token',
-
   /** Theme storage key */
   themeStorageKey: 'nexora_theme',
 

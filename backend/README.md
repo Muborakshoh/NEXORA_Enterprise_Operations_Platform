@@ -91,8 +91,8 @@ Content-Type: application/json
 {
   "name": "John Doe",
   "email": "john@example.com",
-  "password": "password123",
-  "password_confirmation": "password123",
+  "password": "Correct-Horse-1",
+  "password_confirmation": "Correct-Horse-1",
   "organization_name": "Acme Corp"
 }
 ```
@@ -103,7 +103,7 @@ Content-Type: application/json
 
 {
   "email": "john@example.com",
-  "password": "password123"
+  "password": "Correct-Horse-1"
 }
 ```
 

@@ -24,7 +24,7 @@ let requested: URL[] = [];
 
 beforeEach(() => {
   requested = [];
-  tokenManager.clearTokens();
+  tokenManager.clear();
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     const url = new URL(input);
     requested.push(url);
@@ -50,7 +50,7 @@ describe('App', () => {
   });
 
   it('shows the signed-in user and high-severity notifications in the layout', async () => {
-    tokenManager.setAccessToken('test-token');
+    tokenManager.setSession('test-token', '2099-01-01T00:00:00Z');
     await router.navigate('/crm');
     render(<App />);
 

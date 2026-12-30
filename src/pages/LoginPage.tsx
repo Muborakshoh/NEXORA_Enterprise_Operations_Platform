@@ -5,11 +5,20 @@
  */
 
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { apiClient, tokenManager, getErrorMessage } from '../core/api/client';
+import { Link, useLocation } from 'react-router-dom';
+import { useAuth, type SignOutReason } from '../app/providers/AuthProvider';
+import { getErrorMessage } from '../core/api/client';
+
+const SIGN_OUT_MESSAGES: Record<SignOutReason, string> = {
+  expired: 'Your session has expired. Please sign in again.',
+  idle: 'You were signed out after a period of inactivity.',
+  not_revoked:
+    'You are signed out on this device, but the server could not be reached to end the session. It will expire on its own.',
+};
 
 export function LoginPage() {
-  const navigate = useNavigate();
+  const { login, signOutReason } = useAuth();
+  const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -21,13 +30,8 @@ export function LoginPage() {
     setError('');
 
     try {
-      const data = await apiClient.post<{ user: unknown; token: string }>('/auth/login', {
-        email,
-        password,
-      });
-      tokenManager.setAccessToken(data.token);
-      localStorage.setItem('nexora_user', JSON.stringify(data.user));
-      navigate('/');
+      // GuestRoute then moves on to the requested page
+      await login(email, password);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -44,8 +48,14 @@ export function LoginPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-6">
+          {signOutReason && !error && (
+            <div role="status" className="p-3 bg-surface-2 border border-border-subtle rounded-lg text-sm text-text-secondary">
+              {SIGN_OUT_MESSAGES[signOutReason]}
+            </div>
+          )}
+
           {error && (
-            <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-sm text-red-500">
+            <div role="alert" className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-sm text-red-500">
               {error}
             </div>
           )}
@@ -61,7 +71,7 @@ export function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full px-3 py-2 bg-surface-2 border border-border-subtle rounded-lg text-text-primary focus:outline-none focus:border-accent-500"
-              placeholder="admin@nexora.io"
+              placeholder="name@company.com"
               required
             />
           </div>
@@ -97,7 +107,7 @@ export function LoginPage() {
 
         <p className="text-center text-sm text-text-muted mt-4">
           Don't have an account?{' '}
-          <Link to="/register" className="text-accent-500 hover:text-accent-600 font-medium">
+          <Link to="/register" state={location.state} className="text-accent-500 hover:text-accent-600 font-medium">
             Sign up
           </Link>
         </p>

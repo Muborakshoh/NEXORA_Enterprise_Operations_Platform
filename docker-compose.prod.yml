@@ -16,6 +16,9 @@ x-backend: &backend
     APP_KEY: ${APP_KEY:?set APP_KEY}
     APP_URL: ${APP_URL:?set APP_URL}
     FRONTEND_URL: ${APP_URL:?set APP_URL}
+    # The TLS proxy in front, as seen from the containers.
+    TRUSTED_PROXIES: ${TRUSTED_PROXIES:-private_ranges}
+    SANCTUM_EXPIRATION: ${SANCTUM_EXPIRATION:-480}
     LOG_CHANNEL: stderr
     LOG_LEVEL: ${LOG_LEVEL:-warning}
     DB_HOST: postgres

@@ -25,198 +25,122 @@ import { AIAnalyticsPage } from '../../pages/ai/AIAnalyticsPage';
 import { AnomalyDetectionPage } from '../../pages/ai/AnomalyDetectionPage';
 import { RecommendationsPage } from '../../pages/ai/RecommendationsPage';
 import { PlaceholderPage } from '../../pages/PlaceholderPage';
-import { ProtectedRoute } from '../../shared/components/ProtectedRoute';
+import { AIProvider } from '../providers/AIProvider';
+import { AnalyticsProvider } from '../providers/AnalyticsProvider';
+import { SecurityProvider } from '../providers/SecurityProvider';
+import { GuestRoute, ProtectedRoute } from '../../shared/components/ProtectedRoute';
 
 export const router = createBrowserRouter([
+  { path: '/login', element: <GuestRoute><LoginPage /></GuestRoute> },
+  { path: '/register', element: <GuestRoute><RegisterPage /></GuestRoute> },
   {
-    element: <AppLayout />,
+    // Everything below requires a signed-in user
+    element: (
+      <ProtectedRoute>
+        <SecurityProvider>
+          <AnalyticsProvider>
+            <AIProvider>
+              <AppLayout />
+            </AIProvider>
+          </AnalyticsProvider>
+        </SecurityProvider>
+      </ProtectedRoute>
+    ),
     children: [
-      // Auth (public)
-      { path: '/login', element: <LoginPage /> },
-      { path: '/register', element: <RegisterPage /> },
-
-      // Overview (protected)
+      // Overview
       {
         path: '/',
-        element: (
-          <ProtectedRoute>
-            <DashboardPage />
-          </ProtectedRoute>
-        ),
+        element: <DashboardPage />,
       },
 
-      // Security (protected)
+      // Security
       {
         path: '/security/events',
-        element: (
-          <ProtectedRoute>
-            <SecurityEventsPage />
-          </ProtectedRoute>
-        ),
+        element: <SecurityEventsPage />,
       },
       {
         path: '/security/audit',
-        element: (
-          <ProtectedRoute>
-            <AuditPage />
-          </ProtectedRoute>
-        ),
+        element: <AuditPage />,
       },
       {
         path: '/security/sessions',
-        element: (
-          <ProtectedRoute>
-            <SessionsPage />
-          </ProtectedRoute>
-        ),
+        element: <SessionsPage />,
       },
       {
         path: '/security/suspicious',
-        element: (
-          <ProtectedRoute>
-            <SuspiciousActivityPage />
-          </ProtectedRoute>
-        ),
+        element: <SuspiciousActivityPage />,
       },
 
       // Placeholder pages for other modules
       {
         path: '/crm/*',
-        element: (
-          <ProtectedRoute>
-            <PlaceholderPage title="CRM" module="Business" />
-          </ProtectedRoute>
-        ),
+        element: <PlaceholderPage title="CRM" module="Business" />,
       },
       {
         path: '/finance/*',
-        element: (
-          <ProtectedRoute>
-            <PlaceholderPage title="Finance" module="Business" />
-          </ProtectedRoute>
-        ),
+        element: <PlaceholderPage title="Finance" module="Business" />,
       },
       {
         path: '/inventory/*',
-        element: (
-          <ProtectedRoute>
-            <PlaceholderPage title="Inventory" module="Business" />
-          </ProtectedRoute>
-        ),
+        element: <PlaceholderPage title="Inventory" module="Business" />,
       },
       {
         path: '/infrastructure/*',
-        element: (
-          <ProtectedRoute>
-            <PlaceholderPage title="Infrastructure" module="Infrastructure" />
-          </ProtectedRoute>
-        ),
+        element: <PlaceholderPage title="Infrastructure" module="Infrastructure" />,
       },
-      // Analytics (protected)
+      // Analytics
       {
         path: '/analytics/dashboards',
-        element: (
-          <ProtectedRoute>
-            <DashboardsPage />
-          </ProtectedRoute>
-        ),
+        element: <DashboardsPage />,
       },
       {
         path: '/analytics/reports',
-        element: (
-          <ProtectedRoute>
-            <ReportsPage />
-          </ProtectedRoute>
-        ),
+        element: <ReportsPage />,
       },
       {
         path: '/analytics/exports',
-        element: (
-          <ProtectedRoute>
-            <ExportsPage />
-          </ProtectedRoute>
-        ),
+        element: <ExportsPage />,
       },
       {
         path: '/analytics/aggregations',
-        element: (
-          <ProtectedRoute>
-            <AggregationsPage />
-          </ProtectedRoute>
-        ),
+        element: <AggregationsPage />,
       },
       {
         path: '/analytics',
-        element: (
-          <ProtectedRoute>
-            <DashboardsPage />
-          </ProtectedRoute>
-        ),
+        element: <DashboardsPage />,
       },
-      // AI (protected)
+      // AI
       {
         path: '/ai/assistants',
-        element: (
-          <ProtectedRoute>
-            <AIAssistantsPage />
-          </ProtectedRoute>
-        ),
+        element: <AIAssistantsPage />,
       },
       {
         path: '/ai/assistant',
-        element: (
-          <ProtectedRoute>
-            <AIAssistantChatPage />
-          </ProtectedRoute>
-        ),
+        element: <AIAssistantChatPage />,
       },
       {
         path: '/ai/tools',
-        element: (
-          <ProtectedRoute>
-            <AIToolsPage />
-          </ProtectedRoute>
-        ),
+        element: <AIToolsPage />,
       },
       {
         path: '/ai/analytics',
-        element: (
-          <ProtectedRoute>
-            <AIAnalyticsPage />
-          </ProtectedRoute>
-        ),
+        element: <AIAnalyticsPage />,
       },
       {
         path: '/ai/anomaly-detection',
-        element: (
-          <ProtectedRoute>
-            <AnomalyDetectionPage />
-          </ProtectedRoute>
-        ),
+        element: <AnomalyDetectionPage />,
       },
       {
         path: '/ai/recommendations',
-        element: (
-          <ProtectedRoute>
-            <RecommendationsPage />
-          </ProtectedRoute>
-        ),
+        element: <RecommendationsPage />,
       },
       {
         path: '/ai',
-        element: (
-          <ProtectedRoute>
-            <AIAssistantChatPage />
-          </ProtectedRoute>
-        ),
+        element: <AIAssistantChatPage />,
       },
       {
         path: '/admin/*',
-        element: (
-          <ProtectedRoute>
-            <PlaceholderPage title="Administration" module="Administration" />
-          </ProtectedRoute>
-        ),
+        element: <PlaceholderPage title="Administration" module="Administration" />,
       },
 
       // Catch-all

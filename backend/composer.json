@@ -15,7 +15,6 @@
         "laravel/tinker": "^2.9",
         "maatwebsite/excel": "^3.1",
         "php-amqplib/php-amqplib": "^3.6",
-        "php-open-source-saver/jwt-auth": "^2.3",
         "predis/predis": "^3.8.2",
         "ramsey/uuid": "^4.7",
         "spatie/laravel-activitylog": "^4.8",

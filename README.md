@@ -194,8 +194,8 @@ curl -X POST http://localhost:8000/api/v1/auth/register \
   -d '{
     "name": "John Doe",
     "email": "john@example.com",
-    "password": "password123",
-    "password_confirmation": "password123",
+    "password": "Correct-Horse-1",
+    "password_confirmation": "Correct-Horse-1",
     "organization_name": "Acme Corp"
   }'
 ```
@@ -207,7 +207,7 @@ curl -X POST http://localhost:8000/api/v1/auth/login \
   -H "Content-Type: application/json" \
   -d '{
     "email": "john@example.com",
-    "password": "password123"
+    "password": "Correct-Horse-1"
   }'
 ```
 

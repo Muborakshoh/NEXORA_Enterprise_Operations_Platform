@@ -168,7 +168,7 @@ User Action → Provider Method → API Client → Backend → Response → Stat
 ### Authentication
 - Token-based authentication
 - Secure token storage
-- Automatic token refresh
+- Bearer token sessions with explicit expiry (see AUTHENTICATION_GUIDE.md)
 - Protected routes
 
 ### Authorization

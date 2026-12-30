@@ -36,44 +36,64 @@ export class UnauthorizedError extends ApiClientError {
 
 // ─── Token Management ───────────────────────────────────────────────────────
 
+export const LAST_ACTIVITY_KEY = 'nexora_last_activity';
+const EXPIRES_AT_KEY = 'nexora_auth_expires_at';
+
+/**
+ * Keeps the bearer token in localStorage. It is always read from there, never
+ * cached: another tab may have signed out or in since.
+ */
 class TokenManager {
-  private accessToken: string | null = null;
-  private refreshToken: string | null = null;
-
   getAccessToken(): string | null {
-    if (!this.accessToken) {
-      this.accessToken = localStorage.getItem(config.tokenStorageKey);
-    }
-    return this.accessToken;
+    return localStorage.getItem(config.tokenStorageKey);
   }
 
-  setTokens(access: string, refresh: string): void {
-    this.accessToken = access;
-    this.refreshToken = refresh;
-    localStorage.setItem(config.tokenStorageKey, access);
-    localStorage.setItem(config.refreshTokenStorageKey, refresh);
+  /** Milliseconds since the epoch, or null when unknown. */
+  getExpiresAt(): number | null {
+    const time = Date.parse(localStorage.getItem(EXPIRES_AT_KEY) ?? '');
+    return Number.isNaN(time) ? null : time;
   }
 
-  setAccessToken(access: string): void {
-    this.accessToken = access;
-    localStorage.setItem(config.tokenStorageKey, access);
-    localStorage.setItem('nexora_last_activity', String(Date.now()));
+  setSession(token: string, expiresAt: string): void {
+    localStorage.setItem(EXPIRES_AT_KEY, expiresAt);
+    localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
+    // Last: other tabs react to this key.
+    localStorage.setItem(config.tokenStorageKey, token);
   }
 
-  clearTokens(): void {
-    this.accessToken = null;
-    this.refreshToken = null;
+  clear(): void {
+    localStorage.removeItem(EXPIRES_AT_KEY);
+    localStorage.removeItem(LAST_ACTIVITY_KEY);
+    // Written by earlier versions.
+    localStorage.removeItem('nexora_user');
+    localStorage.removeItem('nexora_refresh_token');
     localStorage.removeItem(config.tokenStorageKey);
-    localStorage.removeItem(config.refreshTokenStorageKey);
-    localStorage.removeItem('nexora_last_activity');
   }
 
   isAuthenticated(): boolean {
     return !!this.getAccessToken();
   }
+
+  /** Calls back when another tab changes the token. Returns the unsubscribe function. */
+  onExternalChange(callback: () => void): () => void {
+    const listener = (event: StorageEvent) => {
+      // key is null when the whole storage is cleared
+      if (event.key === config.tokenStorageKey || event.key === null) callback();
+    };
+    window.addEventListener('storage', listener);
+    return () => window.removeEventListener('storage', listener);
+  }
 }
 
 export const tokenManager = new TokenManager();
+
+const sessionRejectedListeners = new Set<() => void>();
+
+/** Calls back when the server rejects the current token. Returns the unsubscribe function. */
+export function onSessionRejected(callback: () => void): () => void {
+  sessionRejectedListeners.add(callback);
+  return () => sessionRejectedListeners.delete(callback);
+}
 
 // ─── API Client ─────────────────────────────────────────────────────────────
 
@@ -83,6 +103,8 @@ interface RequestOptions {
   params?: Record<string, string | number | boolean | undefined>;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  /** Let the request finish even if the page is closed. */
+  keepalive?: boolean;
   responseType?: 'json' | 'blob' | 'text';
   /** true: вернуть весь ответ ({ success, data, meta }), а не только data */
   envelope?: boolean;
@@ -117,7 +139,7 @@ class ApiClient {
   /**
    * Build request headers with authentication
    */
-  private buildHeaders(customHeaders?: Record<string, string>): Record<string, string> {
+  private buildHeaders(token: string | null, customHeaders?: Record<string, string>): Record<string, string> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
@@ -125,7 +147,6 @@ class ApiClient {
       ...customHeaders,
     };
 
-    const token = tokenManager.getAccessToken();
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
@@ -136,7 +157,7 @@ class ApiClient {
   /**
    * Handle HTTP errors and map to typed exceptions
    */
-  private async handleError(response: Response): Promise<never> {
+  private async handleError(response: Response, sentToken: string | null): Promise<never> {
     let errorData: any = null;
 
     try {
@@ -146,12 +167,23 @@ class ApiClient {
     }
 
     if (response.status === 401) {
-      tokenManager.clearTokens();
-      localStorage.removeItem('nexora_user');
-      if (!['/login', '/register'].includes(window.location.pathname)) {
-        window.location.assign('/login');
+      // A late answer to a request sent with an earlier token says nothing about
+      // the current session.
+      if (sentToken && sentToken === tokenManager.getAccessToken()) {
+        tokenManager.clear();
+        sessionRejectedListeners.forEach((listener) => listener());
       }
       throw new UnauthorizedError();
+    }
+
+    if (response.status === 429) {
+      const seconds = Number(response.headers.get('Retry-After'));
+      const wait = seconds > 60 ? `${Math.ceil(seconds / 60)} min` : `${seconds} s`;
+      throw new ApiClientError(
+        'RATE_LIMITED',
+        seconds > 0 ? `Too many attempts. Try again in ${wait}.` : 'Too many attempts. Try again later.',
+        429,
+      );
     }
 
     throw new ApiClientError(
@@ -172,7 +204,8 @@ class ApiClient {
     options?: RequestOptions,
   ): Promise<T> {
     const url = this.buildUrl(path, options?.params);
-    const headers = this.buildHeaders(options?.headers);
+    const token = tokenManager.getAccessToken();
+    const headers = this.buildHeaders(token, options?.headers);
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), this.timeout);
@@ -183,12 +216,13 @@ class ApiClient {
         headers,
         body: body ? JSON.stringify(body) : undefined,
         signal: options?.signal || controller.signal,
+        keepalive: options?.keepalive,
       });
 
       clearTimeout(timeoutId);
 
       if (!response.ok) {
-        await this.handleError(response);
+        await this.handleError(response, token);
       }
 
       // Handle different response types

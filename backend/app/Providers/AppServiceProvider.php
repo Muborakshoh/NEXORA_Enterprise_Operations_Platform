@@ -2,23 +2,48 @@
 
 namespace App\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Middleware\TrustProxies;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
-     */
     public function register(): void
     {
         //
     }
 
-    /**
-     * Bootstrap any application services.
-     */
     public function boot(): void
     {
-        //
+        $this->trustProxies();
+        $this->configureRateLimits();
+    }
+
+    /** Without this the audit log and the rate limits see the proxy instead of the client. */
+    private function trustProxies(): void
+    {
+        if ($proxies = config('app.trusted_proxies')) {
+            TrustProxies::at($proxies);
+            TrustProxies::withHeaders(
+                Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PORT | Request::HEADER_X_FORWARDED_PROTO
+            );
+        }
+    }
+
+    private function configureRateLimits(): void
+    {
+        RateLimiter::for('login', function (Request $request) {
+            $email = $request->input('email');
+            $email = is_string($email) ? mb_strtolower(trim($email)) : '';
+
+            return [
+                Limit::perMinute(5)->by('account:'.sha1($email.'|'.$request->ip())),
+                Limit::perMinute(30)->by('ip:'.$request->ip()),
+            ];
+        });
+
+        RateLimiter::for('register', fn (Request $request) => Limit::perHour(20)->by($request->ip()));
     }
 }
