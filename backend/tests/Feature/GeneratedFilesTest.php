@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\Role;
+use App\Jobs\GenerateExport;
 use App\Models\Account;
 use App\Models\AnalyticsExport;
 use App\Models\AnalyticsReport;
@@ -10,6 +11,7 @@ use App\Models\AnalyticsReportExecution;
 use App\Models\Customer;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Services\Analytics\ExportService;
 use App\Services\Analytics\ReportService;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -225,5 +227,18 @@ class GeneratedFilesTest extends TestCase
         $this->postJson("/api/v1/analytics/reports/{$report->id}/execute", ['format' => 'csv'])
             ->assertJsonPath('data.status', 'failed')->assertJsonPath('data.error', 'The author no longer has access to this data source.');
         $this->assertSame(0, AnalyticsExport::count());
+    }
+
+    public function test_a_stopped_or_broken_job_says_so_without_details(): void
+    {
+        $export = AnalyticsExport::findOrFail($this->export()->json('data.id'));
+        $export->update(['status' => 'processing']);
+        (new GenerateExport($export->id))->failed(null);
+        $this->assertSame(['failed', 'The file could not be generated in time.'], [$export->fresh()->status, $export->fresh()->error]);
+
+        $export->update(['status' => 'pending', 'error' => null]);
+        $this->mock(ExportService::class)->shouldReceive('generate')->andThrow(new RuntimeException('password=secret'));
+        app()->call([new GenerateExport($export->id), 'handle']);
+        $this->assertSame(['failed', 'The file could not be generated.'], [$export->fresh()->status, $export->fresh()->error]);
     }
 }

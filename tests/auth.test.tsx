@@ -190,9 +190,9 @@ describe('an existing session', () => {
     await screen.findByText('JR');
 
     let answer!: (response: Response) => void;
-    handlers['/late'] = () => new Promise((resolve) => { answer = resolve; });
-    const late = apiClient.get('/late').catch(() => undefined);
-    await waitFor(() => expect(callsTo('/late')).toHaveLength(1));
+    handlers['/suppliers'] = () => new Promise((resolve) => { answer = resolve; });
+    const late = apiClient.get('/suppliers').catch(() => undefined);
+    await waitFor(() => expect(callsTo('/suppliers')).toHaveLength(1));
 
     tokenManager.setSession('fresh', FUTURE);
     await act(async () => {

@@ -7,6 +7,7 @@
 
 import type { ReactElement } from 'react';
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
+import { ErrorPage } from '../../pages/ErrorPage';
 import { AppLayout } from '../../layouts/AppLayout';
 import { DashboardPage } from '../../pages/DashboardPage';
 import { LoginPage } from '../../pages/LoginPage';
@@ -47,7 +48,7 @@ function section(base: string, pages: Record<string, ReactElement>): RouteObject
   ];
 }
 
-export const router = createBrowserRouter([
+const routes: RouteObject[] = [
   { path: '/login', element: <GuestRoute><LoginPage /></GuestRoute> },
   { path: '/register', element: <GuestRoute><RegisterPage /></GuestRoute> },
   { path: '/accept-invitation', element: <AcceptInvitationPage /> },
@@ -64,7 +65,8 @@ export const router = createBrowserRouter([
         </SecurityProvider>
       </ProtectedRoute>
     ),
-    children: [
+    // An error in one page keeps the menu.
+    children: [{ errorElement: <ErrorPage />, children: [
       // Own account: every role
       { path: '/', element: <DashboardPage /> },
       { path: '/profile', element: <ProfilePage /> },
@@ -160,6 +162,8 @@ export const router = createBrowserRouter([
 
       // Catch-all
       { path: '*', element: <Navigate to="/" replace /> },
-    ],
+    ] }],
   },
-]);
+];
+
+export const router = createBrowserRouter([{ errorElement: <ErrorPage />, children: routes }]);

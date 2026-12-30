@@ -51,7 +51,7 @@ class SecurityEventController extends Controller
         $event = SecurityEvent::where('organization_id', $request->user()->organization_id)
             ->findOrFail($id);
 
-        $event->update([
+        $event->review([
             'status' => 'acknowledged',
             'acknowledged' => true,
             'acknowledged_by' => $request->user()->id,
@@ -67,13 +67,13 @@ class SecurityEventController extends Controller
     public function resolve(Request $request, string $id): JsonResponse
     {
         $validated = $request->validate([
-            'resolution' => 'nullable|string',
+            'resolution' => 'nullable|string|max:2000',
         ]);
 
         $event = SecurityEvent::where('organization_id', $request->user()->organization_id)
             ->findOrFail($id);
 
-        $event->update([
+        $event->review([
             'status' => 'resolved',
             'resolved_at' => now(),
             'metadata' => array_merge($event->metadata ?? [], [
@@ -90,13 +90,13 @@ class SecurityEventController extends Controller
     public function markFalsePositive(Request $request, string $id): JsonResponse
     {
         $validated = $request->validate([
-            'reason' => 'nullable|string',
+            'reason' => 'nullable|string|max:2000',
         ]);
 
         $event = SecurityEvent::where('organization_id', $request->user()->organization_id)
             ->findOrFail($id);
 
-        $event->update([
+        $event->review([
             'status' => 'false_positive',
             'metadata' => array_merge($event->metadata ?? [], [
                 'false_positive_reason' => $validated['reason'] ?? null,

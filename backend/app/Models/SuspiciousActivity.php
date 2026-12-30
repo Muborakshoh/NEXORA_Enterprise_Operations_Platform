@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\ClosesOnce;
 use App\Models\Concerns\RecordsAudit;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class SuspiciousActivity extends Model
 {
-    use HasFactory, HasUuids, RecordsAudit;
+    use ClosesOnce, HasFactory, HasUuids, RecordsAudit;
 
     protected $fillable = [
         'organization_id',

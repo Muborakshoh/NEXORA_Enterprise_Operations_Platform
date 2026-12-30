@@ -82,7 +82,7 @@ class SuspiciousActivityController extends Controller
     private function transition(Request $request, string $id, array $attributes): JsonResponse
     {
         $activity = $this->orgModel($request, SuspiciousActivity::class, $id);
-        $activity->update($attributes);
+        $activity->review($attributes);
 
         return $this->ok($activity->load('user:id,name,email'));
     }

@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Models\Account;
 use App\Models\AIAnalyticsResult;
 use App\Models\AIAnomaly;
+use App\Models\AIAnomalyDetector;
 use App\Models\AIAssistant;
 use App\Models\AIMessage;
 use App\Models\AIRecommendation;
@@ -241,5 +242,41 @@ class AiTest extends TestCase
             ->assertCreated()->json('data.id');
 
         $this->postJson("/api/v1/ai/anomaly/detectors/$id/run")->assertOk()->assertJsonPath('data', ['days_checked' => 0, 'anomalies_found' => 0]);
+    }
+
+    public function test_a_detector_is_edited_switched_off_and_removed(): void
+    {
+        $this->transactions([1 => 10]);
+        $create = fn (string $name) => $this->postJson('/api/v1/ai/anomaly/detectors', ['name' => $name, 'data_source' => 'transactions', 'metric' => 'amount', 'algorithm' => 'statistical'])->json('data.id');
+        $url = '/api/v1/ai/anomaly/detectors/'.$create('D');
+
+        $this->putJson($url, ['config' => ['sensitivity' => 'extreme']])->assertJsonValidationErrors('config.sensitivity');
+        $this->putJson($url, ['name' => 'New', 'config' => ['sensitivity' => 'high']])->assertOk()->assertJsonPath('data.name', 'New');
+        $this->postJson("$url/toggle", ['enabled' => false])->assertOk()->assertJsonPath('data.enabled', false);
+
+        // A broken detector does not stop the nightly run of the others.
+        $broken = AIAnomalyDetector::findOrFail($create('Broken'));
+        $broken->forceFill(['data_source' => 'gone'])->save();
+        $this->artisan('anomalies:detect')->expectsOutputToContain("Detector {$broken->id}")->assertSuccessful();
+
+        $this->deleteJson($url)->assertOk();
+        $this->getJson($url)->assertNotFound();
+    }
+
+    public function test_anomalies_and_recommendations_are_worked_off(): void
+    {
+        $detector = AIAnomalyDetector::create(['organization_id' => $this->user->organization_id, 'name' => 'D', 'data_source' => 'transactions', 'metric' => 'amount', 'algorithm' => 'statistical']);
+        $anomaly = AIAnomaly::create(['detector_id' => $detector->id, 'timestamp' => now(), 'value' => 5, 'expected_value' => 1, 'deviation' => 4, 'severity' => 'high', 'status' => 'detected', 'context' => ['a' => 1], 'created_at' => now()]);
+        $url = "/api/v1/ai/anomaly/anomalies/{$anomaly->id}";
+        $this->postJson("$url/status", ['status' => 'gone'])->assertStatus(422);
+        $this->postJson("$url/status", ['status' => 'investigating'])->assertOk()->assertJsonPath('data.resolved_at', null);
+        $this->postJson("$url/resolve", ['resolution' => 'Known'])->assertOk()->assertJsonPath('data.status', 'resolved');
+        $this->assertSame(['a' => 1, 'resolution' => 'Known'], $anomaly->fresh()->context);
+
+        $item = AIRecommendation::create(['organization_id' => $this->user->organization_id, 'type' => 'optimization', 'category' => 'finance', 'title' => 'T', 'description' => 'D', 'impact' => 'high', 'confidence' => 0.8, 'source' => 'm', 'status' => 'new']);
+        $url = "/api/v1/ai/recommendations/{$item->id}";
+        $this->postJson("$url/accept")->assertOk()->assertJsonPath('data.status', 'accepted');
+        $this->postJson("$url/implement")->assertOk()->assertJsonPath('data.status', 'implemented');
+        $this->postJson("$url/reject", ['reason' => 'No'])->assertOk()->assertJsonPath('data.metadata.rejection_reason', 'No');
     }
 }
