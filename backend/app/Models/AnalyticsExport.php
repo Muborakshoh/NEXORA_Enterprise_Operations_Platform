@@ -27,7 +27,11 @@ class AnalyticsExport extends Model
         'download_url',
         'file_size',
         'expires_at',
+        'file_path',
+        'error',
     ];
+
+    protected $hidden = ['file_path'];
 
     protected function casts(): array
     {

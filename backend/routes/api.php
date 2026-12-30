@@ -2,7 +2,22 @@
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CustomerController;
+use App\Http\Controllers\Api\V1\LeadController;
+use App\Http\Controllers\Api\V1\DealController;
+use App\Http\Controllers\Api\V1\AccountController;
+use App\Http\Controllers\Api\V1\TransactionCategoryController;
+use App\Http\Controllers\Api\V1\InvoiceController;
+use App\Http\Controllers\Api\V1\PaymentController;
+use App\Http\Controllers\Api\V1\ProductCategoryController;
+use App\Http\Controllers\Api\V1\WarehouseController;
+use App\Http\Controllers\Api\V1\SupplierController;
+use App\Http\Controllers\Api\V1\StockController;
+use App\Http\Controllers\Api\V1\StockMovementController;
+use App\Http\Controllers\Api\V1\ServiceController;
+use App\Http\Controllers\Api\V1\InfrastructureAlertController;
+use App\Http\Controllers\Api\V1\InvitationController;
 use App\Http\Controllers\Api\V1\MemberController;
+use App\Http\Controllers\Api\V1\OverviewController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\SecurityEventController;
 use App\Http\Controllers\Api\V1\AuditLogController;
@@ -38,7 +53,7 @@ use Illuminate\Support\Facades\Route;
 */
 
 // Identifiers are UUIDs; anything else is a 404 rather than a database error.
-foreach (['id', 'executionId', 'customer', 'transaction', 'product', 'server'] as $parameter) {
+foreach (['id', 'executionId'] as $parameter) {
     Route::pattern($parameter, '[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}');
 }
 
@@ -46,6 +61,8 @@ foreach (['id', 'executionId', 'customer', 'transaction', 'product', 'server'] a
 Route::prefix('v1')->group(function () {
     Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:register');
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
+    Route::post('/auth/invitation', [InvitationController::class, 'preview'])->middleware('throttle:invitation');
+    Route::post('/auth/accept-invitation', [InvitationController::class, 'accept'])->middleware('throttle:invitation');
 });
 
 // Protected routes. Every group states the permission it needs; module:x means
@@ -54,6 +71,10 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
     // Own account and sessions: every signed-in user
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::get('/auth/user', [AuthController::class, 'user']);
+    Route::patch('/auth/user', [AuthController::class, 'updateProfile']);
+    Route::put('/auth/password', [AuthController::class, 'changePassword'])->middleware('throttle:password');
+    // Shows only the modules that the user may see.
+    Route::get('overview', [OverviewController::class, 'show']);
     Route::get('security/sessions', [SessionController::class, 'index']);
     Route::get('security/sessions/current', [SessionController::class, 'current']);
     Route::post('security/sessions/revoke-others', [SessionController::class, 'revokeOthers']);
@@ -64,22 +85,51 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
     Route::middleware('module:members')->group(function () {
         Route::get('organization/members', [MemberController::class, 'index']);
         Route::patch('organization/members/{id}', [MemberController::class, 'update']);
+        Route::delete('organization/members/{id}', [MemberController::class, 'destroy']);
+    });
+
+    // Addresses of people who have not joined yet, so not for every member.
+    Route::middleware('can:members.manage')->group(function () {
+        Route::get('organization/invitations', [InvitationController::class, 'index']);
+        Route::post('organization/invitations', [InvitationController::class, 'store']);
+        Route::delete('organization/invitations/{id}', [InvitationController::class, 'destroy']);
     });
 
     Route::middleware('module:crm')->group(function () {
-        Route::apiResource('customers', CustomerController::class);
+        Route::apiResource('customers', CustomerController::class)->parameter('customers', 'id');
+        Route::apiResource('leads', LeadController::class)->parameter('leads', 'id');
+        Route::post('leads/{id}/convert', [LeadController::class, 'convert']);
+        Route::apiResource('deals', DealController::class)->parameter('deals', 'id');
     });
 
     Route::middleware('module:finance')->group(function () {
-        Route::apiResource('transactions', TransactionController::class);
+        Route::apiResource('accounts', AccountController::class)->parameter('accounts', 'id');
+        Route::apiResource('transaction-categories', TransactionCategoryController::class)->parameter('transaction-categories', 'id');
+        Route::apiResource('transactions', TransactionController::class)->parameter('transactions', 'id');
+        Route::apiResource('invoices', InvoiceController::class)->parameter('invoices', 'id');
+        Route::post('invoices/{id}/send', [InvoiceController::class, 'send']);
+        Route::post('invoices/{id}/cancel', [InvoiceController::class, 'cancel']);
+        Route::apiResource('payments', PaymentController::class)->parameter('payments', 'id')->only(['index', 'store', 'show']);
+        Route::post('payments/{id}/refund', [PaymentController::class, 'refund']);
     });
 
     Route::middleware('module:inventory')->group(function () {
-        Route::apiResource('products', ProductController::class);
+        Route::apiResource('product-categories', ProductCategoryController::class)->parameter('product-categories', 'id');
+        Route::apiResource('products', ProductController::class)->parameter('products', 'id');
+        Route::apiResource('warehouses', WarehouseController::class)->parameter('warehouses', 'id');
+        Route::apiResource('suppliers', SupplierController::class)->parameter('suppliers', 'id');
+        Route::apiResource('stock', StockController::class)->parameter('stock', 'id')->only(['index', 'show', 'update']);
+        Route::apiResource('stock-movements', StockMovementController::class)->parameter('stock-movements', 'id')->only(['index', 'store', 'show']);
+        Route::post('stock-transfers', [StockMovementController::class, 'transfer']);
     });
 
     Route::middleware('module:infrastructure')->group(function () {
-        Route::apiResource('servers', ServerController::class);
+        Route::apiResource('servers', ServerController::class)->parameter('servers', 'id');
+        Route::apiResource('services', ServiceController::class)->parameter('services', 'id');
+        Route::get('infrastructure-alerts', [InfrastructureAlertController::class, 'index']);
+        Route::get('infrastructure-alerts/{id}', [InfrastructureAlertController::class, 'show']);
+        Route::post('infrastructure-alerts/{id}/acknowledge', [InfrastructureAlertController::class, 'acknowledge']);
+        Route::post('infrastructure-alerts/{id}/resolve', [InfrastructureAlertController::class, 'resolve']);
     });
 
     // Security
@@ -130,6 +180,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
         Route::post('analytics/reports/{id}/execute', [AnalyticsReportController::class, 'execute']);
         Route::post('analytics/reports/{id}/toggle-schedule', [AnalyticsReportController::class, 'toggleSchedule']);
         Route::get('analytics/report-executions/{executionId}', [AnalyticsReportController::class, 'showExecution']);
+        Route::get('analytics/report-executions/{executionId}/download', [AnalyticsReportController::class, 'downloadExecution']);
         Route::get('analytics/exports', [AnalyticsExportController::class, 'index']);
         Route::post('analytics/exports', [AnalyticsExportController::class, 'store']);
         Route::get('analytics/exports/{id}', [AnalyticsExportController::class, 'show']);
@@ -150,16 +201,17 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
 
     // AI: using what admins have configured
     Route::middleware('can:ai.use')->group(function () {
-        Route::post('ai/assistants/{id}/chat', [AIAssistantController::class, 'sendMessage']);
+        Route::post('ai/assistants/{id}/chat', [AIAssistantController::class, 'sendMessage'])->middleware('throttle:ai');
         Route::get('ai/conversations', [AIAssistantController::class, 'conversations']);
         Route::get('ai/conversations/{id}', [AIAssistantController::class, 'showConversation']);
         Route::post('ai/tools/{id}/execute', [AIToolController::class, 'execute']);
-        Route::post('ai/analytics/{id}/run', [AIAnalyticsController::class, 'run']);
+        Route::post('ai/analytics/{id}/run', [AIAnalyticsController::class, 'run'])->middleware('throttle:ai');
     });
 
     Route::middleware('module:ai')->group(function () {
         Route::get('ai/assistants', [AIAssistantController::class, 'index']);
         Route::post('ai/assistants', [AIAssistantController::class, 'store']);
+        Route::post('ai/provider-models', [AIAssistantController::class, 'models'])->middleware('throttle:ai');
         Route::get('ai/assistants/{id}', [AIAssistantController::class, 'show']);
         Route::put('ai/assistants/{id}', [AIAssistantController::class, 'update']);
         Route::delete('ai/assistants/{id}', [AIAssistantController::class, 'destroy']);
@@ -181,6 +233,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
         Route::get('ai/anomaly/detectors/{id}', [AIAnomalyController::class, 'detectorsShow']);
         Route::put('ai/anomaly/detectors/{id}', [AIAnomalyController::class, 'detectorsUpdate']);
         Route::delete('ai/anomaly/detectors/{id}', [AIAnomalyController::class, 'detectorsDestroy']);
+        Route::post('ai/anomaly/detectors/{id}/run', [AIAnomalyController::class, 'detectorsRun']);
         Route::post('ai/anomaly/detectors/{id}/toggle', [AIAnomalyController::class, 'detectorsToggle']);
         Route::get('ai/anomaly/anomalies', [AIAnomalyController::class, 'anomaliesIndex']);
         Route::get('ai/anomaly/anomalies/{id}', [AIAnomalyController::class, 'anomaliesShow']);
@@ -191,7 +244,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
         Route::post('ai/recommendations/{id}/accept', [AIRecommendationController::class, 'accept']);
         Route::post('ai/recommendations/{id}/reject', [AIRecommendationController::class, 'reject']);
         Route::post('ai/recommendations/{id}/implement', [AIRecommendationController::class, 'implement']);
-        Route::post('ai/recommendations/refresh', [AIRecommendationController::class, 'refresh']);
+        Route::post('ai/recommendations/refresh', [AIRecommendationController::class, 'refresh'])->middleware('throttle:ai');
         Route::get('ai/stats', [AIStatsController::class, 'show']);
     });
 });

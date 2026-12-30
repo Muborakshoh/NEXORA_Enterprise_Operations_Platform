@@ -29,6 +29,7 @@ final class AggregationEngine
     private const MAX_FILTERS = 20;
     private const MAX_IN_VALUES = 100;
     private const STATEMENT_TIMEOUT_MS = 5000;
+    private const ROWS_TIMEOUT_MS = 30000;
 
     public function __construct(private readonly DataSourceRegistry $registry)
     {
@@ -110,13 +111,7 @@ final class AggregationEngine
         $plan = $this->plan($spec);
         $source = $plan['source'];
 
-        $query = DB::table($source['table'])->where($source['org_column'], $organizationId);
-        if ($source['soft_deletes']) {
-            $query->whereNull('deleted_at');
-        }
-        foreach ($source['base_conditions'] as $column => $value) {
-            $query->where($column, $value);
-        }
+        $query = $this->table($organizationId, $source);
 
         $grammar = $query->getGrammar();
         $timeColumn = $source['time_column'];
@@ -216,6 +211,59 @@ final class AggregationEngine
                 'generated_at' => now()->toIso8601String(),
             ],
         ];
+    }
+
+    /**
+     * The rows themselves, for exports.
+     *
+     * @param  list<string>|null  $columns  all columns when empty
+     * @return array{columns: list<string>, rows: list<list<mixed>>}
+     */
+    public function rows(string $organizationId, string $sourceId, ?array $columns, mixed $filters, int $max): array
+    {
+        [$source, $columns, $filters] = $this->planRows($sourceId, $columns, $filters);
+
+        $query = $this->table($organizationId, $source)->select($columns);
+        foreach ($filters as $filter) {
+            $this->applyFilter($query, $filter);
+        }
+
+        $rows = DB::transaction(function () use ($query, $source, $max) {
+            DB::statement('SET LOCAL statement_timeout = '.self::ROWS_TIMEOUT_MS);
+
+            return $query->orderBy($source['time_column'])->orderBy('id')->limit($max + 1)->get()->all();
+        });
+
+        if (count($rows) > $max) {
+            $this->fail('data_source', "There are more than {$max} rows, which is too many for this format. Add a filter.");
+        }
+
+        return ['columns' => $columns, 'rows' => array_map(fn ($row) => array_values((array) $row), $rows)];
+    }
+
+    /** Checks what rows() will be asked for. */
+    public function planRows(string $sourceId, ?array $columns, mixed $filters): array
+    {
+        $source = $this->registry->get($sourceId);
+        $columns = array_values(array_unique($columns ?: array_keys($source['fields'])));
+        if (array_diff($columns, array_keys($source['fields'])) !== []) {
+            $this->fail('columns', 'Unknown column.');
+        }
+
+        return [$source, $columns, $this->normalizeFilters($source, $filters ?? [])];
+    }
+
+    private function table(string $organizationId, array $source): Builder
+    {
+        $query = DB::table($source['table'])->where($source['org_column'], $organizationId);
+        if ($source['soft_deletes']) {
+            $query->whereNull('deleted_at');
+        }
+        foreach ($source['base_conditions'] as $column => $value) {
+            $query->where($column, $value);
+        }
+
+        return $query;
     }
 
     /** @return array{0: CarbonImmutable, 1: CarbonImmutable}|null */

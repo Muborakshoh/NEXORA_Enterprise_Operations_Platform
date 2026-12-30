@@ -37,6 +37,13 @@ class MemberController extends Controller
         ));
     }
 
+    public function destroy(Request $request, string $id): JsonResponse
+    {
+        $this->memberships->remove($request->user(), $id, $request);
+
+        return $this->ok(null);
+    }
+
     private function present(Membership $membership): array
     {
         return [

@@ -60,6 +60,10 @@ class ApiContractTest extends TestCase
             'analytics/exports exports', 'analytics/aggregations aggregations', 'analytics/data-sources data_sources',
             'security/events events', 'security/audit logs', 'security/sessions sessions',
             'security/suspicious activities', 'security/rules rules', 'organization/members members',
+            'organization/invitations invitations', 'customers customers', 'leads leads', 'deals deals', 'accounts accounts',
+            'transaction-categories categories', 'transactions transactions', 'invoices invoices', 'payments payments',
+            'product-categories categories', 'products products', 'warehouses warehouses', 'suppliers suppliers', 'stock stock',
+            'stock-movements movements', 'servers servers', 'services services', 'infrastructure-alerts alerts',
         ]);
     }
 
@@ -148,7 +152,7 @@ class ApiContractTest extends TestCase
 
     public function test_anomalies_have_numbers_and_a_flat_summary(): void
     {
-        $detector = AIAnomalyDetector::create($this->org() + ['name' => 'D', 'data_source' => 'x', 'metric' => 'x', 'algorithm' => 'statistical']);
+        $detector = AIAnomalyDetector::create($this->org() + ['name' => 'D', 'data_source' => 'transactions', 'metric' => 'amount', 'algorithm' => 'statistical']);
         $anomaly = AIAnomaly::create([
             'detector_id' => $detector->id, 'timestamp' => now(), 'value' => 2.5, 'expected_value' => 1.25,
             'deviation' => 100.5, 'severity' => 'high', 'status' => 'detected', 'context' => ['host' => 'a'], 'created_at' => now(),
@@ -187,7 +191,7 @@ class ApiContractTest extends TestCase
     {
         $this->postJson('/api/v1/ai/assistants', ['name' => 'A', 'model' => 'm'])
             ->assertCreated()->assertJsonPath('data.is_active', true);
-        $this->postJson('/api/v1/ai/anomaly/detectors', ['name' => 'D', 'data_source' => 'x', 'metric' => 'x', 'algorithm' => 'statistical'])
+        $this->postJson('/api/v1/ai/anomaly/detectors', ['name' => 'D', 'data_source' => 'transactions', 'metric' => 'amount', 'algorithm' => 'statistical'])
             ->assertCreated()->assertJsonPath('data.enabled', true);
         $this->postJson('/api/v1/customers', ['name' => 'C', 'email' => 'c@example.test'])
             ->assertCreated()->assertJsonPath('data.status', 'prospect');
@@ -197,7 +201,7 @@ class ApiContractTest extends TestCase
 
     public function test_empty_values_are_rejected_instead_of_failing(): void
     {
-        $tool = ['name' => 'T', 'category' => 'custom', 'return_type' => 'object'];
+        $tool = ['name' => 'T', 'category' => 'data_query', 'return_type' => 'object'];
         $this->postJson('/api/v1/ai/tools', $tool + ['description' => ''])->assertJsonValidationErrors('description');
         $this->postJson('/api/v1/customers', ['name' => 'C', 'email' => 'c@example.test', 'status' => null])->assertJsonValidationErrors('status');
         $this->putJson('/api/v1/analytics/reports/'.$this->report('R')->id, ['query' => null])->assertJsonValidationErrors('query');
@@ -236,7 +240,8 @@ class ApiContractTest extends TestCase
 
     public function test_conversation_title_survives_cyrillic_text(): void
     {
-        $assistant = AIAssistant::create($this->org() + ['name' => 'A', 'model' => 'm']);
+        Http::fake(['api.groq.com/*' => Http::response(['choices' => [['message' => ['content' => 'ok']]]])]);
+        $assistant = AIAssistant::create($this->org() + ['name' => 'A', 'model' => 'm', 'provider' => 'groq', 'api_key' => 'test-key']);
         $message = 'a'.str_repeat('Ж', 80);
 
         $id = $this->postJson("/api/v1/ai/assistants/{$assistant->id}/chat", ['message' => $message])
@@ -259,7 +264,7 @@ class ApiContractTest extends TestCase
             ->assertOk()->assertJsonPath('data.message.content', 'ok');
 
         Http::assertSent(fn ($request) => array_column($request['messages'], 'content')
-            === [...array_map(fn ($i) => "m$i", range(7, 25)), 'now']);
+            === [...array_map(fn ($i) => "m$i", range(6, 25)), 'now']);
     }
 
     public function test_errors_share_one_shape_and_name_no_classes(): void
@@ -270,8 +275,8 @@ class ApiContractTest extends TestCase
         $this->postJson('/api/v1/analytics/reports', [])->assertUnprocessable()
             ->assertJsonPath('success', false)->assertJsonStructure(['message', 'errors' => ['name']]);
 
-        $export = $this->postJson('/api/v1/analytics/exports', ['name' => 'X', 'type' => 'data', 'format' => 'csv', 'data_source' => 'transactions'])->json('data.id');
+        $export = AnalyticsExport::create($this->org() + ['name' => 'X', 'type' => 'data', 'format' => 'csv', 'data_source' => 'transactions'])->id;
         $this->getJson("/api/v1/analytics/exports/$export/download")->assertConflict()
-            ->assertJsonPath('message', 'The export is not ready yet.');
+            ->assertJsonPath('message', 'The export is not ready.');
     }
 }

@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\HidesSources;
 use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
 use App\Models\AIAnomalyDetector;
 use App\Models\AIAnomaly;
+use App\Services\Ai\AnomalyService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Http\JsonResponse;
@@ -13,19 +15,21 @@ use Illuminate\Support\Facades\Auth;
 
 class AIAnomalyController extends Controller
 {
-    use ParsesFilters;
+    use HidesSources, ParsesFilters;
 
     private const STATUSES = ['detected', 'investigating', 'confirmed', 'resolved', 'false_positive'];
+
+    public function __construct(private readonly AnomalyService $service) {}
 
     /** Anomalies belong to an organization through their detector. */
     private function anomalies(Request $request)
     {
-        return AIAnomaly::whereHas('detector', fn ($q) => $q->where('organization_id', $request->user()->organization_id));
+        return AIAnomaly::whereHas('detector', fn ($q) => $this->visible($q->where('organization_id', $request->user()->organization_id), $request));
     }
 
     public function detectorsIndex(Request $request): JsonResponse
     {
-        $query = AIAnomalyDetector::where('organization_id', $request->user()->organization_id);
+        $query = $this->visible(AIAnomalyDetector::where('organization_id', $request->user()->organization_id), $request);
         $this->applySearch($query, $request, ['name', 'description', 'metric']);
         $this->applyValues($query, $request, ['algorithm']);
         $this->applyFlag($query, $request, 'enabled');
@@ -35,7 +39,7 @@ class AIAnomalyController extends Controller
 
     public function detectorsShow(Request $request, string $id): JsonResponse
     {
-        $item = $this->orgModel($request, AIAnomalyDetector::class, $id);
+        $item = $this->visibleModel($request, AIAnomalyDetector::class, $id);
         return $this->ok($item);
     }
 
@@ -44,17 +48,18 @@ class AIAnomalyController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
-            'data_source' => 'required|string|max:255',
+            'data_source' => ['required', ...$this->readableSource($request)],
             'metric' => 'required|string|max:255',
-            'algorithm' => 'required|string|in:statistical,ml,isolation_forest,lstm,machine_learning,time_series,autoencoder,custom',
+            // The only one that is implemented.
+            'algorithm' => 'required|string|in:statistical',
             'config' => 'nullable|array',
             'config.sensitivity' => 'nullable|in:low,medium,high',
-            'config.window_size' => 'nullable|integer|min:1',
-            'config.threshold' => 'nullable|numeric',
-            'config.seasonality' => 'nullable|boolean',
-            'config.parameters' => 'nullable|array',
+            'config.window_size' => 'nullable|integer|between:'.AnomalyService::MIN_WINDOW.','.AnomalyService::MAX_WINDOW,
+            'config.threshold' => 'nullable|numeric|between:1,20',
             'enabled' => 'sometimes|boolean',
         ]);
+
+        $this->service->plan($validated['data_source'], $validated['metric']);
 
         $validated['organization_id'] = Auth::user()->organization_id;
         $validated['created_by'] = Auth::id();
@@ -65,17 +70,15 @@ class AIAnomalyController extends Controller
 
     public function detectorsUpdate(Request $request, string $id): JsonResponse
     {
-        $item = $this->orgModel($request, AIAnomalyDetector::class, $id);
+        $item = $this->visibleModel($request, AIAnomalyDetector::class, $id);
 
         $validated = $request->validate([
             'name' => 'sometimes|string|max:255',
             'description' => 'nullable|string',
             'config' => 'nullable|array',
             'config.sensitivity' => 'nullable|in:low,medium,high',
-            'config.window_size' => 'nullable|integer|min:1',
-            'config.threshold' => 'nullable|numeric',
-            'config.seasonality' => 'nullable|boolean',
-            'config.parameters' => 'nullable|array',
+            'config.window_size' => 'nullable|integer|between:'.AnomalyService::MIN_WINDOW.','.AnomalyService::MAX_WINDOW,
+            'config.threshold' => 'nullable|numeric|between:1,20',
             'enabled' => 'sometimes|boolean',
         ]);
 
@@ -85,17 +88,22 @@ class AIAnomalyController extends Controller
 
     public function detectorsDestroy(Request $request, string $id): JsonResponse
     {
-        $item = $this->orgModel($request, AIAnomalyDetector::class, $id);
+        $item = $this->visibleModel($request, AIAnomalyDetector::class, $id);
         $item->delete();
         return $this->ok(null);
     }
 
     public function detectorsToggle(Request $request, string $id): JsonResponse
     {
-        $item = $this->orgModel($request, AIAnomalyDetector::class, $id);
+        $item = $this->visibleModel($request, AIAnomalyDetector::class, $id);
         $validated = $request->validate(['enabled' => 'required|boolean']);
         $item->update(['enabled' => $validated['enabled']]);
         return $this->ok($item);
+    }
+
+    public function detectorsRun(Request $request, string $id): JsonResponse
+    {
+        return $this->ok($this->service->run($this->visibleModel($request, AIAnomalyDetector::class, $id)));
     }
 
     public function anomaliesIndex(Request $request): JsonResponse

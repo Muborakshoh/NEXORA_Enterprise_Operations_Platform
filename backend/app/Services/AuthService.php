@@ -79,9 +79,29 @@ class AuthService
             $this->rejectCredentials();
         }
 
+        return $this->signIn($user, $request);
+    }
+
+    /** @return array{user: array, token: string, expires_at: string} */
+    public function signIn(User $user, Request $request): array
+    {
         $user->update(['last_login_at' => now()]);
 
         return $this->signedIn($user, $this->issueToken($user), $request);
+    }
+
+    /** Signs out every other session: whoever knew the old password loses access. */
+    public function changePassword(User $user, string $password, Request $request): void
+    {
+        DB::transaction(function () use ($user, $password, $request) {
+            $user->update(['password' => $password]);
+            $user->tokens()->whereKeyNot($user->currentAccessToken()->getKey())->get()
+                ->each(function ($token) use ($user, $request) {
+                    $token->delete();
+                    SecurityLogger::signedOut($user, (string) $token->id, $request);
+                });
+            SecurityLogger::audit($user, 'update', 'user', $user->id, $user->email, $request, ['fields' => ['password']]);
+        });
     }
 
     public function logout(User $user, Request $request): void

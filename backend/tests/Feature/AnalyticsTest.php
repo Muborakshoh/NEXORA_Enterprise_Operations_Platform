@@ -14,6 +14,11 @@ class AnalyticsTest extends TestCase
 {
     use RefreshDatabase;
 
+    private const SOURCES = [
+        'transactions', 'customers', 'leads', 'deals', 'invoices', 'payments', 'products', 'stock_movements', 'servers',
+        'infrastructure_alerts', 'security_events', 'audit_logs', 'suspicious_activities',
+    ];
+
     private function tenant(string $name): User
     {
         return $this->createUser($this->createOrganization($name));
@@ -84,12 +89,37 @@ class AnalyticsTest extends TestCase
 
         $this->getJson('/api/v1/analytics/data-sources')
             ->assertOk()
-            ->assertJsonPath('data.total', 4)
+            ->assertJsonPath('data.total', count(self::SOURCES))
             ->assertJsonPath('data.data_sources.0.id', 'transactions')
             ->assertJsonPath('data.data_sources.0.schema.fields.0.name', 'id');
 
         $this->getJson('/api/v1/analytics/data-sources/transactions/schema')->assertOk()->assertJsonStructure(['data' => ['fields']]);
         $this->getJson('/api/v1/analytics/data-sources/users')->assertNotFound();
+    }
+
+    /** Every source is really in the database: each column can be read and each measure added up. */
+    public function test_every_source_can_be_queried(): void
+    {
+        $user = $this->tenant('Alpha');
+        $engine = app(\App\Services\Analytics\AggregationEngine::class);
+        $registry = app(\App\Services\Analytics\DataSourceRegistry::class);
+        $this->assertSame(self::SOURCES, $registry->ids());
+
+        foreach (self::SOURCES as $id) {
+            $fields = collect($registry->get($id)['fields']);
+            $this->assertSame([], $engine->rows($user->organization_id, $id, null, null, 10)['rows']);
+
+            $dimensions = $fields->where('role', 'dimension')->keys();
+            foreach ([null, ...$fields->where('role', 'measure')->keys()] as $metric) {
+                foreach ($dimensions->chunk(2) as $pair) {
+                    $result = $engine->run($user->organization_id, [
+                        'data_source' => $id, 'metric' => $metric, 'aggregation_type' => $metric ? 'sum' : 'count',
+                        'dimensions' => $pair->values()->all(), 'time_granularity' => 'day',
+                    ]);
+                    $this->assertSame([], $result['data']);
+                }
+            }
+        }
     }
 
     public function test_money_is_grouped_by_currency_and_unusable_entries_are_excluded(): void
@@ -289,6 +319,6 @@ class AnalyticsTest extends TestCase
             ->assertJsonPath('data.total_aggregations', 1)
             ->assertJsonPath('data.total_reports', 0)
             ->assertJsonPath('data.scheduled_reports', 0)
-            ->assertJsonPath('data.data_sources_count', 4);
+            ->assertJsonPath('data.data_sources_count', count(self::SOURCES));
     }
 }

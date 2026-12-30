@@ -21,7 +21,10 @@ class AnalyticsReportExecution extends Model
         'result_url',
         'format',
         'file_size',
+        'file_path',
     ];
+
+    protected $hidden = ['file_path'];
 
     protected function casts(): array
     {

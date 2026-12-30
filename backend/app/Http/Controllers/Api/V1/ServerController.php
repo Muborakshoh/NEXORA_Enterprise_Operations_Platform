@@ -2,119 +2,65 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
-use App\Http\Controllers\Controller;
 use App\Models\Server;
-use Illuminate\Http\JsonResponse;
+use App\Services\Infrastructure\AlertService;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 
-class ServerController extends Controller
+class ServerController extends ResourceController
 {
-    use ParsesFilters;
+    protected string $model = Server::class;
+    protected string $key = 'servers';
+    protected array $search = ['name', 'hostname', 'ip_address'];
+    protected array $filters = ['status', 'provider'];
 
-    public function index(Request $request): JsonResponse
+    public function __construct(private readonly AlertService $alerts) {}
+
+    protected function rules(Request $request, ?Model $item): array
     {
-        $query = Server::where('organization_id', $request->user()->organization_id)
-            ->withCount(['services', 'dockerContainers']);
-
-        $this->applyValues($query, $request, ['status']);
-
-        $this->applyValues($query, $request, ['provider']);
-
-        $this->applySearch($query, $request, ['name', 'hostname', 'ip_address']);
-
-        $servers = $query->orderBy('created_at', 'desc')
-            ->paginate(min(max((int) $request->get('per_page', 20), 1), 100));
-
-        $summary = [
-            'total' => Server::where('organization_id', $request->user()->organization_id)->count(),
-            'online' => Server::where('organization_id', $request->user()->organization_id)->where('status', 'online')->count(),
-            'offline' => Server::where('organization_id', $request->user()->organization_id)->where('status', 'offline')->count(),
-            'warning' => Server::where('organization_id', $request->user()->organization_id)->where('status', 'warning')->count(),
-            'maintenance' => Server::where('organization_id', $request->user()->organization_id)->where('status', 'maintenance')->count(),
-        ];
-
-        return response()->json([
-            'success' => true,
-            'data' => $servers,
-            'meta' => [
-                'summary' => $summary,
-            ],
-        ]);
-    }
-
-    public function store(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
+        return [
             'name' => 'required|string|max:255',
             'hostname' => 'required|string|max:255',
             'ip_address' => 'required|ip',
             'os' => 'required|string|max:100',
             'os_version' => 'required|string|max:100',
+            'status' => 'sometimes|required|string|in:online,offline,warning,maintenance',
             'provider' => 'required|string|in:aws,gcp,azure,digitalocean,hetzner,on_premise,other',
             'region' => 'nullable|string|max:100',
             'specs' => 'required|array',
-            'specs.cpu_cores' => 'required|integer|min:1',
-            'specs.ram_gb' => 'required|numeric|min:0.5',
-            'specs.disk_gb' => 'required|numeric|min:1',
+            'specs.cpu_cores' => 'required_with:specs|integer|min:1',
+            'specs.ram_gb' => 'required_with:specs|numeric|min:0.5',
+            'specs.disk_gb' => 'required_with:specs|numeric|min:1',
+            'specs.cpu_model' => 'nullable|string|max:255',
             'tags' => 'nullable|array',
             'metadata' => 'nullable|array',
-        ]);
-
-        $validated['organization_id'] = $request->user()->organization_id;
-
-        $server = Server::create($validated)->refresh();
-
-        return response()->json([
-            'success' => true,
-            'data' => $server,
-        ], 201);
+        ];
     }
 
-    public function show(Request $request, string $id): JsonResponse
+    protected function filter($query, Request $request): void
     {
-        $server = Server::where('organization_id', $request->user()->organization_id)
-            ->with(['services', 'dockerContainers'])
-            ->findOrFail($id);
-
-        return response()->json([
-            'success' => true,
-            'data' => $server,
-        ]);
+        $query->withCount('services');
     }
 
-    public function update(Request $request, string $id): JsonResponse
+    protected function present(Model $item): Model
     {
-        $server = Server::where('organization_id', $request->user()->organization_id)
-            ->findOrFail($id);
-
-        $validated = $request->validate([
-            'name' => 'sometimes|string|max:255',
-            'hostname' => 'sometimes|string|max:255',
-            'ip_address' => 'sometimes|ip',
-            'status' => 'sometimes|string|in:online,offline,warning,maintenance',
-            'tags' => 'nullable|array',
-            'metadata' => 'nullable|array',
-        ]);
-
-        $server->update($validated);
-
-        return response()->json([
-            'success' => true,
-            'data' => $server,
-        ]);
+        return $item->load('services')->loadCount('services');
     }
 
-    public function destroy(Request $request, string $id): JsonResponse
+    protected function create(Request $request, array $data): Model
     {
-        $server = Server::where('organization_id', $request->user()->organization_id)
-            ->findOrFail($id);
+        return $this->change($request, new Server, $this->owned($request, $data) + ['status' => 'online']);
+    }
 
-        $server->delete();
+    protected function change(Request $request, Model $item, array $data): Model
+    {
+        $this->alerts->save($item->fill($data));
 
-        return response()->json([
-            'success' => true,
-            'data' => ['message' => 'Server deleted successfully'],
-        ]);
+        return $item;
+    }
+
+    protected function remove(Request $request, Model $item): void
+    {
+        $this->alerts->delete($item);
     }
 }

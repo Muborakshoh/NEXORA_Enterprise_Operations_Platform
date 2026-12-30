@@ -45,12 +45,12 @@ class Transaction extends Model
 
     public function account()
     {
-        return $this->belongsTo(Account::class);
+        return $this->belongsTo(Account::class)->withTrashed();
     }
 
     public function category()
     {
-        return $this->belongsTo(TransactionCategory::class);
+        return $this->belongsTo(TransactionCategory::class, 'category_id');
     }
 
     public function createdBy()

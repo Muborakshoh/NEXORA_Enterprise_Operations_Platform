@@ -25,6 +25,7 @@ class AnalyticsReport extends Model
         'recipients',
         'created_by',
         'last_generated_at',
+        'next_run_at',
     ];
 
     protected function casts(): array
@@ -35,6 +36,7 @@ class AnalyticsReport extends Model
             'format' => 'array',
             'recipients' => 'array',
             'last_generated_at' => 'datetime',
+            'next_run_at' => 'datetime',
         ];
     }
 

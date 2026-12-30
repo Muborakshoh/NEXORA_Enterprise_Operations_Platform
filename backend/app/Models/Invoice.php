@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsAudit;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Invoice extends Model
 {
-    use HasFactory, HasUuids, SoftDeletes;
+    use HasFactory, HasUuids, RecordsAudit, SoftDeletes;
 
     protected $fillable = [
         'organization_id',
@@ -33,6 +34,8 @@ class Invoice extends Model
         'created_by',
     ];
 
+    protected $appends = ['is_overdue'];
+
     protected function casts(): array
     {
         return [
@@ -49,6 +52,22 @@ class Invoice extends Model
         ];
     }
 
+    /** Adds paid_amount: the sum of the payments that were not refunded. */
+    public function scopeWithPaid($query)
+    {
+        return $query->withSum(['payments as paid_amount' => fn ($q) => $q->where('status', 'completed')], 'amount');
+    }
+
+    public function scopeOverdue($query)
+    {
+        return $query->whereIn('status', ['sent', 'partially_paid'])->where('due_date', '<', now()->toDateString());
+    }
+
+    public function getIsOverdueAttribute(): bool
+    {
+        return in_array($this->status, ['sent', 'partially_paid'], true) && $this->due_date?->isBefore(now()->startOfDay());
+    }
+
     public function organization()
     {
         return $this->belongsTo(Organization::class);
@@ -56,7 +75,7 @@ class Invoice extends Model
 
     public function customer()
     {
-        return $this->belongsTo(Customer::class);
+        return $this->belongsTo(Customer::class)->withTrashed();
     }
 
     public function payments()

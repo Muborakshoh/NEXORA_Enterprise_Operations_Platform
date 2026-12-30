@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Enums\Role;
-use App\Models\Account;
 use App\Models\AIAnalytics;
 use App\Models\AIAnomaly;
 use App\Models\AIAnomalyDetector;
@@ -12,6 +11,7 @@ use App\Models\AIConversation;
 use App\Models\AIRecommendation;
 use App\Models\AITool;
 use App\Models\AIToolExecution;
+use App\Models\Account;
 use App\Models\AnalyticsAggregation;
 use App\Models\AnalyticsDashboard;
 use App\Models\AnalyticsExport;
@@ -19,15 +19,28 @@ use App\Models\AnalyticsReport;
 use App\Models\AnalyticsReportExecution;
 use App\Models\AuditLog;
 use App\Models\Customer;
+use App\Models\Deal;
+use App\Models\InfrastructureAlert;
+use App\Models\Invitation;
+use App\Models\Invoice;
+use App\Models\Lead;
 use App\Models\Membership;
+use App\Models\Payment;
 use App\Models\Product;
+use App\Models\ProductCategory;
 use App\Models\SecurityEvent;
 use App\Models\SecurityRule;
 use App\Models\Server;
+use App\Models\Service;
+use App\Models\Stock;
+use App\Models\StockMovement;
+use App\Models\Supplier;
 use App\Models\SuspiciousActivity;
 use App\Models\Transaction;
+use App\Models\TransactionCategory;
 use App\Models\User;
 use App\Models\UserSession;
+use App\Models\Warehouse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route as RegisteredRoute;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +57,9 @@ class AccessControlTest extends TestCase
 
     /** Routes open to any signed-in user, because they only touch the user's own account. */
     private const OWN_ACCOUNT = ['api/v1/auth/', 'api/v1/security/sessions'];
+
+    /** Answers only with the modules that the user may see (OverviewTest). */
+    private const FILTERS_ITSELF = ['api/v1/overview'];
 
     /** The catalogue of data sources is part of the application, not of an organization. */
     private const NOT_TENANT_DATA = ['api/v1/analytics/data-sources/'];
@@ -68,6 +84,35 @@ class AccessControlTest extends TestCase
         $server = Server::create($org + [
             'name' => 'S', 'hostname' => 's', 'ip_address' => '192.0.2.1', 'os' => 'Linux', 'os_version' => '1',
             'provider' => 'other', 'specs' => ['cpu_cores' => 1],
+        ]);
+
+        $lead = Lead::create($org + [
+            'title' => 'L', 'source' => 'website', 'contact_name' => 'N', 'contact_email' => 'l@example.test', 'created_by' => $user->id,
+        ]);
+        $deal = Deal::create($org + [
+            'customer_id' => $customer->id, 'title' => 'D', 'amount' => 1, 'owner_id' => $user->id, 'created_by' => $user->id,
+        ]);
+        $category = TransactionCategory::create($org + ['name' => 'C', 'type' => 'income']);
+        $invoice = Invoice::create($org + [
+            'invoice_number' => 'INV-1', 'customer_id' => $customer->id, 'status' => 'sent', 'items' => [], 'subtotal' => 5, 'total' => 5,
+            'issue_date' => '2026-01-01', 'due_date' => '2026-01-02', 'created_by' => $user->id,
+        ]);
+        $payment = Payment::create($org + [
+            'invoice_id' => $invoice->id, 'customer_id' => $customer->id, 'amount' => 1, 'method' => 'cash', 'paid_at' => now(), 'created_by' => $user->id,
+        ]);
+        $productCategory = ProductCategory::create($org + ['name' => 'C']);
+        $warehouse = Warehouse::create($org + ['name' => 'W', 'code' => 'W']);
+        $supplier = Supplier::create($org + ['name' => 'S', 'email' => 's@example.test', 'created_by' => $user->id]);
+        $stock = Stock::create($org + ['product_id' => $product->id, 'warehouse_id' => $warehouse->id]);
+        $movement = StockMovement::create($org + [
+            'product_id' => $product->id, 'warehouse_id' => $warehouse->id, 'type' => 'purchase', 'quantity' => 1, 'performed_by' => $user->id,
+        ]);
+        $service = Service::create($org + ['server_id' => $server->id, 'name' => 'S', 'type' => 'web']);
+        $alert = InfrastructureAlert::create($org + [
+            'type' => 'custom', 'severity' => 'info', 'title' => 'A', 'description' => 'A', 'resource_type' => 'server', 'resource_id' => $server->id,
+        ]);
+        $invitation = Invitation::create($org + [
+            'email' => 'new@example.test', 'role' => 'viewer', 'token_hash' => hash('sha256', $user->id), 'expires_at' => now()->addDay(),
         ]);
 
         $event = SecurityEvent::create($org + [
@@ -111,6 +156,20 @@ class AccessControlTest extends TestCase
 
         return [
             'api/v1/customers/' => $customer->id,
+            'api/v1/leads/' => $lead->id,
+            'api/v1/deals/' => $deal->id,
+            'api/v1/accounts/' => $account->id,
+            'api/v1/transaction-categories/' => $category->id,
+            'api/v1/invoices/' => $invoice->id,
+            'api/v1/payments/' => $payment->id,
+            'api/v1/product-categories/' => $productCategory->id,
+            'api/v1/warehouses/' => $warehouse->id,
+            'api/v1/suppliers/' => $supplier->id,
+            'api/v1/stock/' => $stock->id,
+            'api/v1/stock-movements/' => $movement->id,
+            'api/v1/services/' => $service->id,
+            'api/v1/infrastructure-alerts/' => $alert->id,
+            'api/v1/organization/invitations/' => $invitation->id,
             'api/v1/transactions/' => $transaction->id,
             'api/v1/products/' => $product->id,
             'api/v1/servers/' => $server->id,
@@ -141,7 +200,7 @@ class AccessControlTest extends TestCase
         return array_values(array_filter(
             Route::getRoutes()->getRoutes(),
             fn (RegisteredRoute $r) => Str::startsWith($r->uri(), 'api/')
-                && ! in_array($r->uri(), ['api/v1/auth/login', 'api/v1/auth/register'], true),
+                && ! in_array($r->uri(), ['api/v1/auth/login', 'api/v1/auth/register', 'api/v1/auth/invitation', 'api/v1/auth/accept-invitation'], true),
         ));
     }
 
@@ -199,7 +258,7 @@ class AccessControlTest extends TestCase
     public function test_every_route_states_a_permission(): void
     {
         foreach ($this->protectedRoutes() as $route) {
-            if (Str::startsWith($route->uri(), self::OWN_ACCOUNT)) {
+            if (Str::startsWith($route->uri(), [...self::OWN_ACCOUNT, ...self::FILTERS_ITSELF])) {
                 continue;
             }
 
@@ -326,7 +385,9 @@ class AccessControlTest extends TestCase
         $this->postJson('/api/v1/analytics/aggregations', $spec)->assertJsonValidationErrors('data_source');
         $this->postJson("/api/v1/analytics/aggregations/$id/execute")->assertForbidden();
         $this->getJson("/api/v1/analytics/aggregations/$id/results")->assertForbidden();
-        $this->getJson('/api/v1/analytics/data-sources')->assertJsonPath('data.total', 1);
+        $sources = array_column($this->getJson('/api/v1/analytics/data-sources')->json('data.data_sources'), 'id');
+        $this->assertContains('transactions', $sources);
+        $this->assertSame([], array_intersect($sources, ['audit_logs', 'security_events', 'suspicious_activities']));
         $this->getJson('/api/v1/analytics/data-sources/audit_logs')->assertNotFound();
     }
 
@@ -412,7 +473,7 @@ class AccessControlTest extends TestCase
             ]);
             Sanctum::actingAs($this->createUser($organization, Role::Member));
 
-            $response = $this->postJson("/api/v1/ai/assistants/{$assistant->id}/chat", ['message' => 'hi'])->assertOk();
+            $response = $this->postJson("/api/v1/ai/assistants/{$assistant->id}/chat", ['message' => 'hi'])->assertStatus(502);
             $this->assertStringNotContainsString('gsk_very_secret', $response->getContent());
         }
 

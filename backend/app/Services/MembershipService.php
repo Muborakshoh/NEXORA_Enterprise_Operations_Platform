@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\User;
+use App\Models\UserSession;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -41,6 +42,26 @@ class MembershipService
             }
 
             return $target;
+        });
+    }
+
+    /** Takes the access away at once. The account stays, because records refer to it. */
+    public function remove(User $actor, string $userId, Request $request): void
+    {
+        DB::transaction(function () use ($actor, $userId, $request) {
+            Organization::whereKey($actor->organization_id)->lockForUpdate()->firstOrFail();
+
+            $target = $this->members($actor)->where('user_id', $userId)->firstOrFail();
+
+            abort_if($target->user_id === $actor->id, 403, 'You cannot remove yourself.');
+            abort_unless($actor->role()?->governs($target->role), 403, 'Only an owner can do this.');
+
+            $target->delete();
+            foreach ($target->user->tokens()->get() as $token) {
+                $token->delete();
+                UserSession::where('token_id', (string) $token->id)->update(['is_active' => false]);
+            }
+            SecurityLogger::audit($actor, 'delete', 'membership', $target->user_id, $target->user->email, $request);
         });
     }
 

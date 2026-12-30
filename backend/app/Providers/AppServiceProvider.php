@@ -55,6 +55,11 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
+        RateLimiter::for('invitation', fn (Request $request) => Limit::perMinute(20)->by($request->ip()));
+        RateLimiter::for('password', fn (Request $request) => Limit::perMinute(5)->by($request->user()->id));
+        // Every request costs money at the provider.
+        RateLimiter::for('ai', fn (Request $request) => Limit::perMinute(20)->by($request->user()->id));
+
         RateLimiter::for('register', fn (Request $request) => Limit::perHour(20)->by($request->ip()));
     }
 }

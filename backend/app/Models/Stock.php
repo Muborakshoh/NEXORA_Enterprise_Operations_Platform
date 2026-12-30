@@ -37,6 +37,12 @@ class Stock extends Model
         ];
     }
 
+    /** At or below the reorder point, where one is set. */
+    public function scopeLow($query)
+    {
+        return $query->where('reorder_point', '>', 0)->whereColumn('available_quantity', '<=', 'reorder_point');
+    }
+
     public function organization()
     {
         return $this->belongsTo(Organization::class);

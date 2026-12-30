@@ -2,20 +2,24 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\HidesSources;
 use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
 use App\Models\AnalyticsExport;
+use App\Services\Analytics\ExportService;
+use App\Services\Analytics\TableWriter;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Auth;
 
 class AnalyticsExportController extends Controller
 {
-    use ParsesFilters;
+    use HidesSources, ParsesFilters;
+
+    public function __construct(private readonly ExportService $exports) {}
 
     public function index(Request $request): JsonResponse
     {
-        $query = AnalyticsExport::where('organization_id', $request->user()->organization_id);
+        $query = $this->visible(AnalyticsExport::where('organization_id', $request->user()->organization_id), $request);
         $this->applySearch($query, $request, ['name']);
         $this->applyValues($query, $request, ['type', 'format', 'status']);
         $this->applyDates($query, $request);
@@ -25,7 +29,7 @@ class AnalyticsExportController extends Controller
 
     public function show(Request $request, string $id): JsonResponse
     {
-        $item = $this->orgModel($request, AnalyticsExport::class, $id);
+        $item = $this->visibleModel($request, AnalyticsExport::class, $id);
         return $this->ok($item);
     }
 
@@ -33,39 +37,36 @@ class AnalyticsExportController extends Controller
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'type' => 'required|string|in:data,report,dashboard,custom',
+            'type' => 'required|string|in:data',
             'format' => 'required|string|in:csv,excel,pdf,json,xml',
-            'data_source' => 'required|string|max:255',
+            'data_source' => ['required', ...$this->readableSource($request)],
             'filters' => 'nullable|array',
             'columns' => 'nullable|array',
             'columns.*' => 'string|max:100',
         ]);
 
-        $validated['organization_id'] = Auth::user()->organization_id;
-        $validated['created_by'] = Auth::id();
-        $validated['status'] = 'pending';
-
-        $item = AnalyticsExport::create($validated);
-        return $this->ok($item->refresh(), 201);
+        return $this->ok($this->exports->start($request->user(), $validated), 201);
     }
 
     public function destroy(Request $request, string $id): JsonResponse
     {
-        $item = $this->orgModel($request, AnalyticsExport::class, $id);
-        $item->delete();
+        $item = $this->visibleModel($request, AnalyticsExport::class, $id);
+        $this->exports->delete($item);
         return $this->ok(null);
     }
 
-    public function download(Request $request, string $id)
+    public function download(Request $request, string $id, TableWriter $files)
     {
-        $export = $this->orgModel($request, AnalyticsExport::class, $id);
-        abort_if($export->status !== 'completed' || ! $export->download_url, 409, 'The export is not ready yet.');
-        return response()->download($export->download_url);
+        $export = $this->visibleModel($request, AnalyticsExport::class, $id);
+        abort_if($export->status !== 'completed', 409, 'The export is not ready.');
+        abort_unless($files->exists($export->file_path), 410, 'The file is no longer available.');
+
+        return $files->download($export->file_path, $export->name);
     }
 
     public function status(Request $request, string $id): JsonResponse
     {
-        $item = $this->orgModel($request, AnalyticsExport::class, $id);
+        $item = $this->visibleModel($request, AnalyticsExport::class, $id);
         return $this->ok($item);
     }
 }

@@ -5,9 +5,9 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
 use App\Models\AIRecommendation;
+use App\Services\Ai\InsightService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Auth;
 
 class AIRecommendationController extends Controller
 {
@@ -62,32 +62,10 @@ class AIRecommendationController extends Controller
         return $this->ok($item);
     }
 
-    public function refresh(Request $request): JsonResponse
+    public function refresh(Request $request, InsightService $insights): JsonResponse
     {
-        $user = Auth::user();
-        $orgId = $user->organization_id;
+        $insights->recommend($request->user());
 
-        // Generate mock recommendations
-        $types = ['cost_optimization', 'security', 'performance', 'operational'];
-        $categories = ['infrastructure', 'security', 'finance'];
-        $impacts = ['low', 'medium', 'high', 'critical'];
-
-        for ($i = 0; $i < 3; $i++) {
-            AIRecommendation::create([
-                'organization_id' => $orgId,
-                'type' => $types[array_rand($types)],
-                'category' => $categories[array_rand($categories)],
-                'title' => 'Recommendation ' . uniqid(),
-                'description' => 'AI-generated recommendation based on system analysis.',
-                'impact' => $impacts[array_rand($impacts)],
-                'confidence' => rand(70, 99) / 100,
-                'source' => 'ai_analysis',
-                'status' => 'new',
-            ]);
-        }
-
-        return $this->page($request, $this->recommendations($request)->where('status', 'new')->orderByDesc('created_at'), 'recommendations', [
-            'summary' => $this->countByStatus($this->recommendations($request), self::STATUSES),
-        ]);
+        return $this->index($request);
     }
 }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\ChangePasswordRequest;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Services\AuthService;
@@ -35,6 +36,20 @@ class AuthController extends Controller
         $this->auth->logout($request->user(), $request);
 
         return $this->ok(['message' => 'Logged out successfully']);
+    }
+
+    public function updateProfile(Request $request): JsonResponse
+    {
+        $request->user()->update($request->validate(['name' => 'required|string|max:255']));
+
+        return $this->ok($this->auth->profile($request->user()));
+    }
+
+    public function changePassword(ChangePasswordRequest $request): JsonResponse
+    {
+        $this->auth->changePassword($request->user(), $request->validated('password'), $request);
+
+        return $this->ok(null);
     }
 
     public function user(Request $request): JsonResponse

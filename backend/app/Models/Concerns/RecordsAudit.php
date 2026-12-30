@@ -31,7 +31,7 @@ trait RecordsAudit
                     $action,
                     Str::singular($model->getTable()),
                     (string) $model->getKey(),
-                    Str::limit((string) ($model->name ?? $model->title), 250, ''),
+                    Str::limit((string) ($model->name ?? $model->title ?? $model->invoice_number), 250, ''),
                     request(),
                     $fields ? ['fields' => $fields] : [],
                 );

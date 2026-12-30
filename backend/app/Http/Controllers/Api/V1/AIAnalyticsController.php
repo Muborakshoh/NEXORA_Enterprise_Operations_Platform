@@ -2,21 +2,24 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\HidesSources;
 use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
 use App\Models\AIAnalytics;
-use App\Models\AIAnalyticsResult;
+use App\Services\Ai\InsightService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 
 class AIAnalyticsController extends Controller
 {
-    use ParsesFilters;
+    use HidesSources, ParsesFilters;
+
+    public function __construct(private readonly InsightService $insights) {}
 
     public function index(Request $request): JsonResponse
     {
-        $query = AIAnalytics::where('organization_id', $request->user()->organization_id);
+        $query = $this->visible(AIAnalytics::where('organization_id', $request->user()->organization_id), $request);
         $this->applySearch($query, $request, ['name', 'description']);
         $this->applyValues($query, $request, ['type', 'data_source']);
         $scheduled = $this->flag($request, 'scheduled');
@@ -29,7 +32,7 @@ class AIAnalyticsController extends Controller
 
     public function show(Request $request, string $id): JsonResponse
     {
-        $item = $this->orgModel($request, AIAnalytics::class, $id);
+        $item = $this->visibleModel($request, AIAnalytics::class, $id);
         return $this->ok($item);
     }
 
@@ -39,14 +42,14 @@ class AIAnalyticsController extends Controller
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'type' => 'required|string|in:trend,pattern,anomaly,correlation,outlier,trend_analysis,pattern_detection,correlation_analysis,forecasting,segmentation,clustering',
-            'data_source' => 'required|string|max:255',
-            'query' => 'required|array',
+            'data_source' => ['required', ...$this->readableSource($request)],
+            'query' => 'present|array',
             'schedule' => 'nullable|array',
             'schedule.frequency' => 'required_with:schedule|in:hourly,daily,weekly,monthly',
             'schedule.enabled' => 'required_with:schedule|boolean',
-            'schedule.last_run_at' => 'nullable|date',
-            'schedule.next_run_at' => 'nullable|date',
         ]);
+
+        $this->insights->plan($validated['data_source'], $validated['query']);
 
         $validated['organization_id'] = Auth::user()->organization_id;
         $validated['created_by'] = Auth::id();
@@ -57,18 +60,20 @@ class AIAnalyticsController extends Controller
 
     public function update(Request $request, string $id): JsonResponse
     {
-        $item = $this->orgModel($request, AIAnalytics::class, $id);
+        $item = $this->visibleModel($request, AIAnalytics::class, $id);
 
         $validated = $request->validate([
             'name' => 'sometimes|string|max:255',
             'description' => 'nullable|string',
-            'query' => 'sometimes|required|array',
+            'query' => 'sometimes|array',
             'schedule' => 'nullable|array',
             'schedule.frequency' => 'required_with:schedule|in:hourly,daily,weekly,monthly',
             'schedule.enabled' => 'required_with:schedule|boolean',
-            'schedule.last_run_at' => 'nullable|date',
-            'schedule.next_run_at' => 'nullable|date',
         ]);
+
+        if (isset($validated['query'])) {
+            $this->insights->plan($item->data_source, $validated['query']);
+        }
 
         $item->update($validated);
         return $this->ok($item);
@@ -76,43 +81,28 @@ class AIAnalyticsController extends Controller
 
     public function destroy(Request $request, string $id): JsonResponse
     {
-        $item = $this->orgModel($request, AIAnalytics::class, $id);
+        $item = $this->visibleModel($request, AIAnalytics::class, $id);
         $item->delete();
         return $this->ok(null);
     }
 
     public function run(Request $request, string $id): JsonResponse
     {
-        $analytics = $this->orgModel($request, AIAnalytics::class, $id);
+        $analytics = $this->visibleModel($request, AIAnalytics::class, $id);
 
-        $result = AIAnalyticsResult::create([
-            'analytics_id' => $analytics->id,
-            'status' => 'completed',
-            'result' => [
-                'summary' => ['total_records' => 0, 'analyzed_at' => now()->toIso8601String()],
-                'insights' => [],
-                'visualizations' => [],
-                'recommendations' => [],
-            ],
-            'started_at' => now(),
-            'completed_at' => now(),
-        ]);
-
-        $analytics->update(['last_run_at' => now()]);
-
-        return $this->ok($result);
+        return $this->ok($this->insights->analyze($analytics));
     }
 
     public function results(Request $request, string $id): JsonResponse
     {
-        $query = $this->orgModel($request, AIAnalytics::class, $id)->results()->getQuery();
+        $query = $this->visibleModel($request, AIAnalytics::class, $id)->results()->getQuery();
 
         return $this->page($request, $query->orderByDesc('started_at'), 'results');
     }
 
     public function toggleSchedule(Request $request, string $id): JsonResponse
     {
-        $item = $this->orgModel($request, AIAnalytics::class, $id);
+        $item = $this->visibleModel($request, AIAnalytics::class, $id);
         $validated = $request->validate(['enabled' => 'required|boolean']);
 
         abort_if($item->schedule === null, 409, 'This analysis has no schedule.');
