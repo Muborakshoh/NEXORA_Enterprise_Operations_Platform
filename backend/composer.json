@@ -62,7 +62,7 @@
             "@php artisan test"
         ],
         "lint": "pint",
-        "stan": "phpstan analyse"
+        "stan": "phpstan analyse --memory-limit=1G"
     },
     "extra": {
         "laravel": {

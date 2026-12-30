@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AIConversation extends Model
 {
@@ -26,17 +28,17 @@ class AIConversation extends Model
         ];
     }
 
-    public function assistant()
+    public function assistant(): BelongsTo
     {
         return $this->belongsTo(AIAssistant::class, 'assistant_id');
     }
 
-    public function user()
+    public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
-    public function messages()
+    public function messages(): HasMany
     {
         return $this->hasMany(AIMessage::class, 'conversation_id');
     }

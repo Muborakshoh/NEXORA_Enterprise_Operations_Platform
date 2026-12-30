@@ -2,18 +2,24 @@
 
 namespace Database\Seeders;
 
-use App\Models\AuditLog;
 use App\Models\SecurityEvent;
 use App\Models\SecurityRule;
 use App\Models\SuspiciousActivity;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 
+/** Invented security records for local development. The audit log is append-only, so it gets none. */
 class SecurityDemoSeeder extends Seeder
 {
     public function run(): void
     {
-        $email = env('DEMO_EMAIL');
+        if (! app()->environment('local')) {
+            $this->command->error('Демо-данные создаются только при APP_ENV=local.');
+
+            return;
+        }
+
+        $email = getenv('DEMO_EMAIL');
         $user = $email ? User::where('email', $email)->first() : null;
 
         if (! $user) {
@@ -26,7 +32,6 @@ class SecurityDemoSeeder extends Seeder
 
         // Удаляем прежние демо-записи (адреса из диапазона 203.0.113.x)
         SecurityEvent::where('organization_id', $org)->where('ip_address', 'like', '203.0.113.%')->delete();
-        AuditLog::where('organization_id', $org)->where('ip_address', 'like', '203.0.113.%')->delete();
         SuspiciousActivity::where('organization_id', $org)->where('ip_address', 'like', '203.0.113.%')->delete();
         SecurityRule::where('organization_id', $org)->where('name', 'like', 'Demo:%')->delete();
 
@@ -63,23 +68,6 @@ class SecurityDemoSeeder extends Seeder
                 'resolved_at' => $status === 'resolved' ? now()->subHours($hoursAgo - 1) : null,
                 'created_at' => now()->subHours($hoursAgo),
                 'updated_at' => now()->subHours($hoursAgo),
-            ])->save();
-        }
-
-        $actions = ['create', 'update', 'delete', 'read', 'export', 'login'];
-        $resources = ['customer', 'product', 'invoice', 'server'];
-
-        for ($i = 0; $i < 15; $i++) {
-            (new AuditLog)->forceFill([
-                'organization_id' => $org,
-                'user_id' => $user->id,
-                'action' => $actions[$i % count($actions)],
-                'resource_type' => $resources[$i % count($resources)],
-                'resource_name' => 'Demo item ' . ($i + 1),
-                'ip_address' => '203.0.113.' . (50 + $i),
-                'user_agent' => 'NEXORA demo seed',
-                'created_at' => now()->subHours($i * 3 + 1),
-                'updated_at' => now()->subHours($i * 3 + 1),
             ])->save();
         }
 

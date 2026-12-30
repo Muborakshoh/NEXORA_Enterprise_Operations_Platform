@@ -1,0 +1,8 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    paths: [app, config, database, routes]
+    # Missing classes, methods, relations and variables. Higher levels need types
+    # that the lookups in orgModel() do not state yet.
+    level: 1

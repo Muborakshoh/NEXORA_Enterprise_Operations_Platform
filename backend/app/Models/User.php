@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use App\Enums\Permission;
 use App\Enums\Role;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -44,7 +47,7 @@ class User extends Authenticatable
         ];
     }
 
-    public function organization()
+    public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
     }
@@ -63,24 +66,24 @@ class User extends Authenticatable
         return $this->role()?->allows($permission) ?? false;
     }
 
-    public function organizations()
+    public function organizations(): BelongsToMany
     {
         return $this->belongsToMany(Organization::class)
             ->withPivot('role', 'permissions')
             ->withTimestamps();
     }
 
-    public function securityEvents()
+    public function securityEvents(): HasMany
     {
         return $this->hasMany(SecurityEvent::class);
     }
 
-    public function auditLogs()
+    public function auditLogs(): HasMany
     {
         return $this->hasMany(AuditLog::class);
     }
 
-    public function sessions()
+    public function sessions(): HasMany
     {
         return $this->hasMany(UserSession::class);
     }

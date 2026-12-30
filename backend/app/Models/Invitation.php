@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\Role;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Invitation extends Model
 {
@@ -19,12 +20,12 @@ class Invitation extends Model
         return ['role' => Role::class, 'expires_at' => 'datetime'];
     }
 
-    public function organization()
+    public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
     }
 
-    public function inviter()
+    public function inviter(): BelongsTo
     {
         return $this->belongsTo(User::class, 'invited_by');
     }

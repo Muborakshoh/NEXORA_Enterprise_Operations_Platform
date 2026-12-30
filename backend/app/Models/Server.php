@@ -6,6 +6,8 @@ use App\Models\Concerns\RecordsAudit;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Server extends Model
@@ -38,22 +40,22 @@ class Server extends Model
         ];
     }
 
-    public function organization()
+    public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
     }
 
-    public function services()
+    public function services(): HasMany
     {
         return $this->hasMany(Service::class);
     }
 
-    public function dockerContainers()
+    public function dockerContainers(): HasMany
     {
         return $this->hasMany(DockerContainer::class);
     }
 
-    public function infrastructureAlerts()
+    public function infrastructureAlerts(): HasMany
     {
         return $this->hasMany(InfrastructureAlert::class, 'resource_id')
             ->where('resource_type', 'server');

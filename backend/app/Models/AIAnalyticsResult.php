@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AIAnalyticsResult extends Model
 {
@@ -31,7 +32,7 @@ class AIAnalyticsResult extends Model
         ];
     }
 
-    public function analytics()
+    public function analytics(): BelongsTo
     {
         return $this->belongsTo(AIAnalytics::class, 'analytics_id');
     }
