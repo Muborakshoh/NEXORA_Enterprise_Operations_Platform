@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class AIAssistantController extends Controller
 {
@@ -43,12 +44,12 @@ class AIAssistantController extends Controller
             'capabilities.*' => 'in:chat,analysis,prediction,anomaly_detection,recommendation,data_query,report_generation',
             'config' => 'nullable|array',
             'config.temperature' => 'nullable|numeric|between:0,2',
-            'config.max_tokens' => 'nullable|integer|min:1',
-            'config.system_prompt' => 'nullable|string',
-            'config.context_window' => 'nullable|integer|min:1',
+            'config.max_tokens' => 'nullable|integer|between:1,65536',
+            'config.system_prompt' => 'nullable|string|max:20000',
+            'config.context_window' => 'nullable|integer|between:1,50',
             'config.tools_enabled' => 'nullable|boolean',
             'config.allowed_tools' => 'nullable|array',
-            'api_key' => 'nullable|string',
+            'api_key' => 'nullable|string|max:500',
             'provider' => ['nullable', Rule::in(AiProvider::PROVIDERS)],
             'is_active' => 'sometimes|boolean',
         ]);
@@ -67,19 +68,25 @@ class AIAssistantController extends Controller
         $validated = $request->validate([
             'name' => 'sometimes|string|max:255',
             'description' => 'nullable|string',
+            'model' => 'sometimes|required|string|max:255',
             'capabilities' => 'nullable|array',
             'capabilities.*' => 'in:chat,analysis,prediction,anomaly_detection,recommendation,data_query,report_generation',
             'config' => 'nullable|array',
             'config.temperature' => 'nullable|numeric|between:0,2',
-            'config.max_tokens' => 'nullable|integer|min:1',
-            'config.system_prompt' => 'nullable|string',
-            'config.context_window' => 'nullable|integer|min:1',
+            'config.max_tokens' => 'nullable|integer|between:1,65536',
+            'config.system_prompt' => 'nullable|string|max:20000',
+            'config.context_window' => 'nullable|integer|between:1,50',
             'config.tools_enabled' => 'nullable|boolean',
             'config.allowed_tools' => 'nullable|array',
-            'api_key' => 'nullable|string',
+            'api_key' => 'nullable|string|max:500',
             'provider' => ['nullable', Rule::in(AiProvider::PROVIDERS)],
             'is_active' => 'sometimes|boolean',
         ]);
+
+        // The stored key belongs to the old provider and must not be sent to another one.
+        if (isset($validated['provider']) && $validated['provider'] !== $item->provider && $item->has_api_key && empty($validated['api_key'])) {
+            throw ValidationException::withMessages(['api_key' => ['Enter a key of the new provider.']]);
+        }
 
         $item->update($validated);
         return $this->ok($item);

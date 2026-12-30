@@ -74,7 +74,7 @@ class InvitationService
     /** @return array{user: array, token: string, expires_at: string} */
     public function accept(string $token, string $name, string $password, Request $request): array
     {
-        $user = DB::transaction(function () use ($token, $name, $password) {
+        $user = DB::transaction(function () use ($token, $name, $password, $request) {
             $invitation = $this->find($token);
             // Works once, even for two requests at the same time.
             abort_unless(Invitation::whereKey($invitation->id)->lockForUpdate()->exists(), 404, 'This invitation is not valid any more. Ask for a new one.');
@@ -95,6 +95,7 @@ class InvitationService
                 'role' => $invitation->role,
             ]);
             $invitation->delete();
+            SecurityLogger::audit($user, 'create', 'membership', $user->id, $user->email, $request, ['role' => $invitation->role->value]);
 
             return $user;
         });

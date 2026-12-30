@@ -9,6 +9,8 @@ x-backend: &backend
     target: production
   image: nexora-backend:${NEXORA_VERSION:-latest}
   restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
   environment:
     APP_NAME: NEXORA
     APP_ENV: production
@@ -55,6 +57,7 @@ services:
       target: production
     image: nexora-web:${NEXORA_VERSION:-latest}
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
     ports:
       # Loopback by default: put a TLS-terminating proxy in front.
       - "${HTTP_BIND:-127.0.0.1:8080}:80"
@@ -114,6 +117,7 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
     environment:
       POSTGRES_DB: ${DB_DATABASE:-nexora}
       POSTGRES_USER: ${DB_USERNAME:-nexora}
@@ -132,6 +136,7 @@ services:
   redis:
     image: redis:8-alpine
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
     command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDISCLI_AUTH\""]
@@ -149,6 +154,7 @@ services:
     image: rabbitmq:3.13-alpine
     hostname: rabbitmq
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-nexora}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD}

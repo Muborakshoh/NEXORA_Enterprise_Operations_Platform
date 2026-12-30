@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\HidesSources;
 use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
 use App\Models\AITool;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\Auth;
 
 class AIToolController extends Controller
 {
-    use ParsesFilters;
+    use HidesSources, ParsesFilters;
 
     public function index(Request $request): JsonResponse
     {
@@ -84,6 +85,8 @@ class AIToolController extends Controller
 
         $query = AIToolExecution::with('tool')
             ->whereHas('tool', fn ($q) => $q->where('organization_id', $request->user()->organization_id));
+        // An execution keeps its result, so it is as confidential as the source it read.
+        $this->visible($query, $request, 'arguments->data_source');
         $this->applyValues($query, $request, ['tool_id']);
 
         return $this->page($request, $query->orderByDesc('created_at'), 'executions');

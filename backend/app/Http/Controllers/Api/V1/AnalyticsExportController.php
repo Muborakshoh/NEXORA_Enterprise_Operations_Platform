@@ -9,6 +9,7 @@ use App\Models\AnalyticsExport;
 use App\Services\Analytics\ExportService;
 use App\Services\Analytics\TableWriter;
 use Illuminate\Http\Request;
+use App\Services\SecurityLogger;
 use Illuminate\Http\JsonResponse;
 
 class AnalyticsExportController extends Controller
@@ -60,6 +61,8 @@ class AnalyticsExportController extends Controller
         $export = $this->visibleModel($request, AnalyticsExport::class, $id);
         abort_if($export->status !== 'completed', 409, 'The export is not ready.');
         abort_unless($files->exists($export->file_path), 410, 'The file is no longer available.');
+
+        SecurityLogger::audit($request->user(), 'export', 'analytics_export', $export->id, $export->name, $request);
 
         return $files->download($export->file_path, $export->name);
     }

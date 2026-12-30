@@ -10,6 +10,7 @@ use App\Models\AnalyticsReportExecution;
 use App\Services\Analytics\ReportService;
 use App\Services\Analytics\TableWriter;
 use Illuminate\Http\Request;
+use App\Services\SecurityLogger;
 use Illuminate\Http\JsonResponse;
 
 class AnalyticsReportController extends Controller
@@ -139,6 +140,8 @@ class AnalyticsReportController extends Controller
         $execution = $this->execution($request, $executionId);
         abort_if($execution->status !== 'completed', 409, 'The report is not ready.');
         abort_unless($files->exists($execution->file_path), 410, 'The file is no longer available.');
+
+        SecurityLogger::audit($request->user(), 'export', 'analytics_report', $execution->report->id, $execution->report->name, $request);
 
         return $files->download($execution->file_path, $execution->report->name);
     }

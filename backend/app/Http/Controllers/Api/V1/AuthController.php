@@ -40,7 +40,7 @@ class AuthController extends Controller
 
     public function updateProfile(Request $request): JsonResponse
     {
-        $request->user()->update($request->validate(['name' => 'required|string|max:255']));
+        $this->auth->rename($request->user(), $request->validate(['name' => 'required|string|max:255'])['name'], $request);
 
         return $this->ok($this->auth->profile($request->user()));
     }

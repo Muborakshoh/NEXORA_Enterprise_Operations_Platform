@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Analytics\AggregationEngine;
 use App\Services\Analytics\DataSourceRegistry;
 use App\Services\OverviewService;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -109,7 +110,8 @@ class InsightService
             .'If nothing needs attention, return an empty list. Answer with a JSON object: {"recommendations": [{"type": one of '
             .implode('|', self::RECOMMENDATIONS).', "category": one of '.implode('|', self::CATEGORIES).', "title": string, "description": string, '
             .'"impact": one of '.implode('|', self::LEVELS).', "confidence": number 0-1}]}. At most 5.',
-            ['figures' => $this->overview->figures($user)],
+            // Everybody with ai.view reads the answer, but not everybody may see the security module.
+            ['figures' => Arr::except($this->overview->figures($user), 'security')],
             [
                 'recommendations' => 'present|array|max:20',
                 'recommendations.*.type' => 'required|in:'.implode(',', self::RECOMMENDATIONS),

@@ -10,9 +10,9 @@ use Illuminate\Validation\Rule;
 /** Whatever is derived from a data source is visible only to those who may read the source. */
 trait HidesSources
 {
-    protected function visible($query, Request $request)
+    protected function visible($query, Request $request, string $column = 'data_source')
     {
-        return $query->whereNotIn('data_source', app(DataSourceRegistry::class)->hiddenFrom($request->user()));
+        return $query->whereNotIn($column, app(DataSourceRegistry::class)->hiddenFrom($request->user()));
     }
 
     protected function visibleModel(Request $request, string $model, string $id): Model

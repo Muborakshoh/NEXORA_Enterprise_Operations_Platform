@@ -7,8 +7,5 @@
 // Performance utilities
 export * from './performance';
 
-// Security utilities
-export * from './security';
-
 // Observability utilities
 export * from './observability';

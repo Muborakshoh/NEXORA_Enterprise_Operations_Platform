@@ -90,6 +90,14 @@ class AuthService
         return $this->signedIn($user, $this->issueToken($user), $request);
     }
 
+    public function rename(User $user, string $name, Request $request): void
+    {
+        DB::transaction(function () use ($user, $name, $request) {
+            $user->update(['name' => $name]);
+            SecurityLogger::audit($user, 'update', 'user', $user->id, $user->email, $request, ['fields' => ['name']]);
+        });
+    }
+
     /** Signs out every other session: whoever knew the old password loses access. */
     public function changePassword(User $user, string $password, Request $request): void
     {

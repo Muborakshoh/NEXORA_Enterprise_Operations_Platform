@@ -110,7 +110,7 @@ class SecurityLogger
             'source' => $source,
             'user_id' => $user->id,
             'ip_address' => self::ip($request),
-            'user_agent' => Str::limit((string) $request->userAgent(), 250, ''),
+            'user_agent' => self::userAgent($request),
             'metadata' => $metadata ?: null,
             'status' => 'active',
         ]);
@@ -128,15 +128,15 @@ class SecurityLogger
             'resource_id' => $resourceId,
             'resource_name' => $resourceName,
             'ip_address' => self::ip($request),
-            'user_agent' => Str::limit((string) $request->userAgent(), 250, ''),
-            'request_id' => $requestId ? Str::limit((string) $requestId, 100, '') : null,
+            'user_agent' => self::userAgent($request),
+            'request_id' => $requestId ? Str::limit(mb_scrub((string) $requestId), 100, '') : null,
             'metadata' => $metadata ?: null,
         ]);
     }
 
     public static function startSession(User $user, string $tokenId, Request $request): UserSession
     {
-        $ua = (string) $request->userAgent();
+        $ua = self::userAgent($request);
         $minutes = (int) config('sanctum.expiration') ?: 480;
 
         return UserSession::create([
@@ -144,7 +144,7 @@ class SecurityLogger
             'user_id' => $user->id,
             'token_id' => $tokenId,
             'ip_address' => self::ip($request),
-            'user_agent' => Str::limit($ua, 250, ''),
+            'user_agent' => $ua,
             'device_type' => self::device($ua),
             'browser' => self::browser($ua),
             'os' => self::os($ua),
@@ -153,6 +153,12 @@ class SecurityLogger
             'last_active_at' => now(),
             'expires_at' => now()->addMinutes($minutes),
         ]);
+    }
+
+    /** Invalid UTF-8 would make the insert fail, and a sign-in could hide from the logs that way. */
+    private static function userAgent(Request $request): string
+    {
+        return Str::limit(mb_scrub((string) $request->userAgent()), 250, '');
     }
 
     private static function ip(Request $request): string

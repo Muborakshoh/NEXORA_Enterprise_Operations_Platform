@@ -67,7 +67,7 @@ Route::prefix('v1')->group(function () {
 
 // Protected routes. Every group states the permission it needs; module:x means
 // x.view for reading and x.manage for changes. AccessControlTest enforces this.
-Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
+Route::prefix('v1')->middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     // Own account and sessions: every signed-in user
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::get('/auth/user', [AuthController::class, 'user']);
@@ -135,7 +135,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
     // Security
     Route::middleware('can:audit.view')->group(function () {
         Route::get('security/audit', [AuditLogController::class, 'index']);
-        Route::get('security/audit/export', [AuditLogController::class, 'export']);
+        Route::get('security/audit/export', [AuditLogController::class, 'export'])->middleware('throttle:heavy');
         Route::get('security/audit/{id}', [AuditLogController::class, 'show']);
     });
 
@@ -162,7 +162,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
 
     // Analytics. Running an aggregation is a POST, but only reads.
     Route::middleware('can:analytics.view')->group(function () {
-        Route::post('analytics/aggregations/{id}/execute', [AggregationController::class, 'execute']);
+        Route::post('analytics/aggregations/{id}/execute', [AggregationController::class, 'execute'])->middleware('throttle:heavy');
     });
 
     Route::middleware('module:analytics')->group(function () {
@@ -178,12 +178,12 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
         Route::get('analytics/reports/{id}', [AnalyticsReportController::class, 'show']);
         Route::put('analytics/reports/{id}', [AnalyticsReportController::class, 'update']);
         Route::delete('analytics/reports/{id}', [AnalyticsReportController::class, 'destroy']);
-        Route::post('analytics/reports/{id}/execute', [AnalyticsReportController::class, 'execute']);
+        Route::post('analytics/reports/{id}/execute', [AnalyticsReportController::class, 'execute'])->middleware('throttle:heavy');
         Route::post('analytics/reports/{id}/toggle-schedule', [AnalyticsReportController::class, 'toggleSchedule']);
         Route::get('analytics/report-executions/{executionId}', [AnalyticsReportController::class, 'showExecution']);
         Route::get('analytics/report-executions/{executionId}/download', [AnalyticsReportController::class, 'downloadExecution']);
         Route::get('analytics/exports', [AnalyticsExportController::class, 'index']);
-        Route::post('analytics/exports', [AnalyticsExportController::class, 'store']);
+        Route::post('analytics/exports', [AnalyticsExportController::class, 'store'])->middleware('throttle:heavy');
         Route::get('analytics/exports/{id}', [AnalyticsExportController::class, 'show']);
         Route::delete('analytics/exports/{id}', [AnalyticsExportController::class, 'destroy']);
         Route::get('analytics/exports/{id}/download', [AnalyticsExportController::class, 'download']);
@@ -205,7 +205,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
         Route::post('ai/assistants/{id}/chat', [AIAssistantController::class, 'sendMessage'])->middleware('throttle:ai');
         Route::get('ai/conversations', [AIAssistantController::class, 'conversations']);
         Route::get('ai/conversations/{id}', [AIAssistantController::class, 'showConversation']);
-        Route::post('ai/tools/{id}/execute', [AIToolController::class, 'execute']);
+        Route::post('ai/tools/{id}/execute', [AIToolController::class, 'execute'])->middleware('throttle:heavy');
         Route::post('ai/analytics/{id}/run', [AIAnalyticsController::class, 'run'])->middleware('throttle:ai');
     });
 
@@ -234,7 +234,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
         Route::get('ai/anomaly/detectors/{id}', [AIAnomalyController::class, 'detectorsShow']);
         Route::put('ai/anomaly/detectors/{id}', [AIAnomalyController::class, 'detectorsUpdate']);
         Route::delete('ai/anomaly/detectors/{id}', [AIAnomalyController::class, 'detectorsDestroy']);
-        Route::post('ai/anomaly/detectors/{id}/run', [AIAnomalyController::class, 'detectorsRun']);
+        Route::post('ai/anomaly/detectors/{id}/run', [AIAnomalyController::class, 'detectorsRun'])->middleware('throttle:heavy');
         Route::post('ai/anomaly/detectors/{id}/toggle', [AIAnomalyController::class, 'detectorsToggle']);
         Route::get('ai/anomaly/anomalies', [AIAnomalyController::class, 'anomaliesIndex']);
         Route::get('ai/anomaly/anomalies/{id}', [AIAnomalyController::class, 'anomaliesShow']);

@@ -51,12 +51,18 @@ class AppServiceProvider extends ServiceProvider
 
             return [
                 Limit::perMinute(5)->by('account:'.sha1($email.'|'.$request->ip())),
+                Limit::perHour(20)->by('account-hour:'.sha1($email.'|'.$request->ip())),
+                // Guessing from many addresses. High enough that one address alone cannot lock somebody out.
+                Limit::perHour(100)->by('account-total:'.sha1($email)),
                 Limit::perMinute(30)->by('ip:'.$request->ip()),
             ];
         });
 
         RateLimiter::for('invitation', fn (Request $request) => Limit::perMinute(20)->by($request->ip()));
         RateLimiter::for('password', fn (Request $request) => Limit::perMinute(5)->by($request->user()->id));
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(300)->by($request->user()->id));
+        // Whole tables are read or files are generated.
+        RateLimiter::for('heavy', fn (Request $request) => Limit::perMinute(60)->by($request->user()->id));
         // Every request costs money at the provider.
         RateLimiter::for('ai', fn (Request $request) => Limit::perMinute(20)->by($request->user()->id));
 
