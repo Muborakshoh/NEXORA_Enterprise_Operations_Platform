@@ -3,13 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\Account;
-use App\Models\Organization;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -19,17 +16,7 @@ class AnalyticsTest extends TestCase
 
     private function tenant(string $name): User
     {
-        $organization = Organization::create([
-            'name' => $name,
-            'slug' => Str::slug($name) . '-' . Str::lower(Str::random(6)),
-        ]);
-
-        return User::create([
-            'name' => 'User ' . $name,
-            'email' => Str::lower(Str::random(8)) . '@example.test',
-            'password' => Hash::make('Password123'),
-            'organization_id' => $organization->id,
-        ]);
+        return $this->createUser($this->createOrganization($name));
     }
 
     private function account(User $user, string $currency = 'USD'): Account

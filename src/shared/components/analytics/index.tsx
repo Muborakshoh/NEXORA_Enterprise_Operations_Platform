@@ -183,7 +183,7 @@ export function ReportCard({ report, onEdit, onDelete, onExecute, onToggleSchedu
       )}
 
       <div className="flex items-center gap-2 mb-3">
-        {report.format.map((format, idx) => (
+        {(report.format ?? []).map((format, idx) => (
           <span key={idx} className="text-xs px-2 py-0.5 bg-surface-2 text-text-muted rounded uppercase">
             {format}
           </span>

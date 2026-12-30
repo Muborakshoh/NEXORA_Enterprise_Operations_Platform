@@ -3,13 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\Account;
-use App\Models\Organization;
 use App\Models\Transaction;
 use App\Models\TransactionCategory;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -20,17 +17,7 @@ class TransactionTest extends TestCase
     /** @return array{0: User, 1: Account} */
     private function tenant(string $name, string $balance = '100.00'): array
     {
-        $organization = Organization::create([
-            'name' => $name,
-            'slug' => Str::slug($name) . '-' . Str::lower(Str::random(6)),
-        ]);
-
-        $user = User::create([
-            'name' => 'User ' . $name,
-            'email' => Str::lower(Str::random(8)) . '@example.test',
-            'password' => Hash::make('Password123'),
-            'organization_id' => $organization->id,
-        ]);
+        $user = $this->createUser($organization = $this->createOrganization($name));
 
         $account = Account::create([
             'organization_id' => $organization->id,

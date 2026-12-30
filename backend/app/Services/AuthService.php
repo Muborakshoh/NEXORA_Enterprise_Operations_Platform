@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Enums\Role;
+use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -19,7 +21,7 @@ class AuthService
      * Creates the organization, its first user and a token, or nothing at all.
      *
      * @param  array{name: string, email: string, password: string, organization_name: string}  $data
-     * @return array{user: User, token: string, expires_at: string}
+     * @return array{user: array, token: string, expires_at: string}
      */
     public function register(array $data, Request $request): array
     {
@@ -38,6 +40,12 @@ class AuthService
                     'last_login_at' => now(),
                 ]);
 
+                Membership::create([
+                    'organization_id' => $organization->id,
+                    'user_id' => $user->id,
+                    'role' => Role::Owner,
+                ]);
+
                 return [$user, $this->issueToken($user)];
             });
         } catch (UniqueConstraintViolationException) {
@@ -49,7 +57,7 @@ class AuthService
     }
 
     /**
-     * @return array{user: User, token: string, expires_at: string}
+     * @return array{user: array, token: string, expires_at: string}
      */
     public function login(string $email, string $password, Request $request): array
     {
@@ -84,6 +92,14 @@ class AuthService
         SecurityLogger::signedOut($user, (string) $token->id, $request);
     }
 
+    /** The user with what they may do, so the frontend can hide the rest. */
+    public function profile(User $user): array
+    {
+        $role = $user->role();
+
+        return $user->toArray() + ['role' => $role, 'permissions' => $role?->permissions() ?? []];
+    }
+
     private function issueToken(User $user): NewAccessToken
     {
         return $user->createToken('auth_token', ['*'], now()->addMinutes(config('sanctum.expiration')));
@@ -94,7 +110,7 @@ class AuthService
         SecurityLogger::signedIn($user, (string) $token->accessToken->id, $request);
 
         return [
-            'user' => $user->refresh(),
+            'user' => $this->profile($user->refresh()),
             'token' => $token->plainTextToken,
             'expires_at' => $token->accessToken->expires_at->toIso8601String(),
         ];

@@ -2,6 +2,8 @@
 
 namespace App\Services\Analytics;
 
+use App\Enums\Permission;
+use App\Models\User;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -18,6 +20,7 @@ final class DataSourceRegistry
         'transactions' => [
             'name' => 'Transactions',
             'description' => 'Completed income and expense transactions. Reversed entries are excluded; money is always grouped by currency.',
+            'permission' => Permission::FinanceView,
             'table' => 'transactions',
             'org_column' => 'organization_id',
             'soft_deletes' => true,
@@ -40,6 +43,7 @@ final class DataSourceRegistry
         'security_events' => [
             'name' => 'Security events',
             'description' => 'Security events of the organization.',
+            'permission' => Permission::SecurityView,
             'table' => 'security_events',
             'org_column' => 'organization_id',
             'soft_deletes' => false,
@@ -62,6 +66,7 @@ final class DataSourceRegistry
         'audit_logs' => [
             'name' => 'Audit logs',
             'description' => 'Audit trail of sensitive operations.',
+            'permission' => Permission::AuditView,
             'table' => 'audit_logs',
             'org_column' => 'organization_id',
             'soft_deletes' => false,
@@ -81,6 +86,7 @@ final class DataSourceRegistry
         'suspicious_activities' => [
             'name' => 'Suspicious activities',
             'description' => 'Potentially suspicious activity detected by the security module.',
+            'permission' => Permission::SecurityView,
             'table' => 'suspicious_activities',
             'org_column' => 'organization_id',
             'soft_deletes' => false,
@@ -104,6 +110,19 @@ final class DataSourceRegistry
     public function ids(): array
     {
         return array_keys(self::SOURCES);
+    }
+
+    /**
+     * Sources the user may read: analytics must not reveal what the module itself hides.
+     *
+     * @return list<string>
+     */
+    public function idsFor(User $user): array
+    {
+        return array_values(array_filter(
+            $this->ids(),
+            fn (string $id) => $user->can(self::SOURCES[$id]['permission']->value),
+        ));
     }
 
     public function has(string $id): bool

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\SecurityEvent;
 use App\Models\User;
@@ -31,14 +32,7 @@ class AuthTest extends TestCase
 
     private function user(string $email = 'jane@example.test'): User
     {
-        $organization = Organization::create(['name' => 'Acme', 'slug' => 'acme-'.uniqid()]);
-
-        return User::create([
-            'name' => 'Jane Roe',
-            'email' => $email,
-            'password' => self::PASSWORD,
-            'organization_id' => $organization->id,
-        ]);
+        return $this->createUser(attributes: ['name' => 'Jane Roe', 'email' => $email, 'password' => self::PASSWORD]);
     }
 
     private function login(array $overrides = [], array $server = [])
@@ -57,6 +51,7 @@ class AuthTest extends TestCase
 
         $this->assertStringNotContainsString('"password"', $response->getContent());
         $this->assertStringNotContainsString('two_factor_secret', $response->getContent());
+        $response->assertJsonPath('data.user.role', 'owner');
         $this->assertTrue(Hash::check(self::PASSWORD, User::sole()->password));
 
         $this->withToken($response->json('data.token'))->getJson('/api/v1/auth/user')
@@ -94,6 +89,7 @@ class AuthTest extends TestCase
 
         $this->assertSame(0, Organization::count());
         $this->assertSame(0, User::count());
+        $this->assertSame(0, Membership::count());
         $this->assertSame(0, PersonalAccessToken::count());
     }
 

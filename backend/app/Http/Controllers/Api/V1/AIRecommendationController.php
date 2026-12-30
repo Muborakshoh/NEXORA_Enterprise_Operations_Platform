@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
-
 use App\Models\AIRecommendation;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -11,10 +11,12 @@ use Illuminate\Support\Facades\Auth;
 
 class AIRecommendationController extends Controller
 {
+    use ParsesFilters;
+
     public function index(Request $request): JsonResponse
     {
         $user = Auth::user();
-        $query = AIRecommendation::where('organization_id', $user->organization_id ?? $user->id);
+        $query = AIRecommendation::where('organization_id', $user->organization_id);
 
         if ($request->has('type')) {
             $query->whereIn('type', (array) $request->get('type'));
@@ -39,11 +41,11 @@ class AIRecommendationController extends Controller
         $items = $query->orderBy('created_at', 'desc')->paginate($perPage);
 
         $summary = [
-            'total' => AIRecommendation::where('organization_id', $user->organization_id ?? $user->id)->count(),
-            'new' => AIRecommendation::where('organization_id', $user->organization_id ?? $user->id)->where('status', 'new')->count(),
-            'accepted' => AIRecommendation::where('organization_id', $user->organization_id ?? $user->id)->where('status', 'accepted')->count(),
-            'rejected' => AIRecommendation::where('organization_id', $user->organization_id ?? $user->id)->where('status', 'rejected')->count(),
-            'implemented' => AIRecommendation::where('organization_id', $user->organization_id ?? $user->id)->where('status', 'implemented')->count(),
+            'total' => AIRecommendation::where('organization_id', $user->organization_id)->count(),
+            'new' => AIRecommendation::where('organization_id', $user->organization_id)->where('status', 'new')->count(),
+            'accepted' => AIRecommendation::where('organization_id', $user->organization_id)->where('status', 'accepted')->count(),
+            'rejected' => AIRecommendation::where('organization_id', $user->organization_id)->where('status', 'rejected')->count(),
+            'implemented' => AIRecommendation::where('organization_id', $user->organization_id)->where('status', 'implemented')->count(),
         ];
 
         return response()->json([
@@ -53,22 +55,22 @@ class AIRecommendationController extends Controller
         ]);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
-        $item = AIRecommendation::findOrFail($id);
+        $item = $this->orgModel($request, AIRecommendation::class, $id);
         return response()->json($item);
     }
 
-    public function accept(string $id): JsonResponse
+    public function accept(Request $request, string $id): JsonResponse
     {
-        $item = AIRecommendation::findOrFail($id);
+        $item = $this->orgModel($request, AIRecommendation::class, $id);
         $item->update(['status' => 'accepted']);
         return response()->json($item);
     }
 
     public function reject(Request $request, string $id): JsonResponse
     {
-        $item = AIRecommendation::findOrFail($id);
+        $item = $this->orgModel($request, AIRecommendation::class, $id);
         $validated = $request->validate(['reason' => 'nullable|string']);
         $item->update([
             'status' => 'rejected',
@@ -77,9 +79,9 @@ class AIRecommendationController extends Controller
         return response()->json($item);
     }
 
-    public function implement(string $id): JsonResponse
+    public function implement(Request $request, string $id): JsonResponse
     {
-        $item = AIRecommendation::findOrFail($id);
+        $item = $this->orgModel($request, AIRecommendation::class, $id);
         $item->update(['status' => 'implemented']);
         return response()->json($item);
     }
@@ -87,7 +89,7 @@ class AIRecommendationController extends Controller
     public function refresh(): JsonResponse
     {
         $user = Auth::user();
-        $orgId = $user->organization_id ?? $user->id;
+        $orgId = $user->organization_id;
 
         // Generate mock recommendations
         $types = ['cost_optimization', 'security', 'performance', 'operational'];

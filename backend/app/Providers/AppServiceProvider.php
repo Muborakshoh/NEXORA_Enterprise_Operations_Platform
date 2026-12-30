@@ -2,9 +2,12 @@
 
 namespace App\Providers;
 
+use App\Enums\Permission;
+use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
@@ -19,6 +22,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->trustProxies();
         $this->configureRateLimits();
+        $this->definePermissions();
     }
 
     /** Without this the audit log and the rate limits see the proxy instead of the client. */
@@ -29,6 +33,13 @@ class AppServiceProvider extends ServiceProvider
             TrustProxies::withHeaders(
                 Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PORT | Request::HEADER_X_FORWARDED_PROTO
             );
+        }
+    }
+
+    private function definePermissions(): void
+    {
+        foreach (Permission::cases() as $permission) {
+            Gate::define($permission->value, fn (User $user) => $user->hasPermission($permission));
         }
     }
 

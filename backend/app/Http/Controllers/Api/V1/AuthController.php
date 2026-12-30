@@ -39,6 +39,6 @@ class AuthController extends Controller
 
     public function user(Request $request): JsonResponse
     {
-        return $this->ok($request->user());
+        return $this->ok($this->auth->profile($request->user()));
     }
 }

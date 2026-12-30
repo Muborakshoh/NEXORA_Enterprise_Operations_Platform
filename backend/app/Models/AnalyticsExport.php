@@ -2,13 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsAudit;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class AnalyticsExport extends Model
 {
-    use HasFactory, HasUuids;
+    use HasFactory, HasUuids, RecordsAudit;
 
     protected $table = 'analytics_exports';
 

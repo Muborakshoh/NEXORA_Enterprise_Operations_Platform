@@ -42,7 +42,8 @@ export function AppLayout() {
   const navigate = useNavigate();
   const pageTitle = getPageTitle(location.pathname);
 
-  const { user, logout } = useAuth();
+  const { user, can, logout } = useAuth();
+  const canViewSecurity = can('security.view');
   const [notifications, setNotifications] = useState<SecurityEvent[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
@@ -66,8 +67,8 @@ export function AppLayout() {
   }, []);
 
   useEffect(() => {
-    loadNotifications();
-  }, [loadNotifications]);
+    if (canViewSecurity) loadNotifications();
+  }, [canViewSecurity, loadNotifications]);
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -117,18 +118,24 @@ export function AppLayout() {
             <div className="pt-4">
               <p className={sectionTitleClass}>Security</p>
               <div className="mt-2 space-y-1">
-                <Link to="/security/events" className={navLinkClass('/security/events')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Security Events
-                </Link>
-                <Link to="/security/audit" className={navLinkClass('/security/audit')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Audit Log
-                </Link>
+                {canViewSecurity && (
+                  <Link to="/security/events" className={navLinkClass('/security/events')} onClick={() => setIsMobileMenuOpen(false)}>
+                    Security Events
+                  </Link>
+                )}
+                {can('audit.view') && (
+                  <Link to="/security/audit" className={navLinkClass('/security/audit')} onClick={() => setIsMobileMenuOpen(false)}>
+                    Audit Log
+                  </Link>
+                )}
                 <Link to="/security/sessions" className={navLinkClass('/security/sessions')} onClick={() => setIsMobileMenuOpen(false)}>
                   Sessions
                 </Link>
-                <Link to="/security/suspicious" className={navLinkClass('/security/suspicious')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Suspicious Activity
-                </Link>
+                {canViewSecurity && (
+                  <Link to="/security/suspicious" className={navLinkClass('/security/suspicious')} onClick={() => setIsMobileMenuOpen(false)}>
+                    Suspicious Activity
+                  </Link>
+                )}
               </div>
             </div>
 
@@ -153,9 +160,11 @@ export function AppLayout() {
             <div className="pt-4">
               <p className={sectionTitleClass}>AI</p>
               <div className="mt-2 space-y-1">
-                <Link to="/ai/assistant" className={navLinkClass('/ai/assistant')} onClick={() => setIsMobileMenuOpen(false)}>
-                  AI Assistant
-                </Link>
+                {can('ai.use') && (
+                  <Link to="/ai/assistant" className={navLinkClass('/ai/assistant')} onClick={() => setIsMobileMenuOpen(false)}>
+                    AI Assistant
+                  </Link>
+                )}
                 <Link to="/ai/tools" className={navLinkClass('/ai/tools')} onClick={() => setIsMobileMenuOpen(false)}>
                   Tools
                 </Link>
@@ -201,81 +210,83 @@ export function AppLayout() {
 
           <div className="flex items-center gap-2">
             {/* Notifications */}
-            <div className="relative" ref={notificationsRef}>
-              <button
-                className="relative p-2 text-text-secondary hover:text-text-primary hover:bg-surface-2 rounded-lg transition-colors"
-                onClick={() => {
-                  setIsNotificationsOpen(!isNotificationsOpen);
-                  setIsProfileOpen(false);
-                }}
-                aria-label="Notifications"
-              >
-                <Bell className="w-5 h-5" />
-                {unreadCount > 0 && (
-                  <span className="absolute top-1 right-1 w-4 h-4 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
-                )}
-              </button>
+            {canViewSecurity && (
+              <div className="relative" ref={notificationsRef}>
+                <button
+                  className="relative p-2 text-text-secondary hover:text-text-primary hover:bg-surface-2 rounded-lg transition-colors"
+                  onClick={() => {
+                    setIsNotificationsOpen(!isNotificationsOpen);
+                    setIsProfileOpen(false);
+                  }}
+                  aria-label="Notifications"
+                >
+                  <Bell className="w-5 h-5" />
+                  {unreadCount > 0 && (
+                    <span className="absolute top-1 right-1 w-4 h-4 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
+                </button>
 
-              {isNotificationsOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-surface-1 border border-border-subtle rounded-xl shadow-lg z-50 overflow-hidden">
-                  <div className="flex items-center justify-between px-4 py-3 border-b border-border-subtle">
-                    <h3 className="text-sm font-semibold text-text-primary">Notifications</h3>
-                    {unreadCount > 0 && (
-                      <button
-                        className="text-xs text-accent-500 hover:text-accent-600"
-                        onClick={markAllAsRead}
-                      >
-                        Mark all as read
-                      </button>
-                    )}
-                  </div>
-                  <div className="max-h-72 overflow-y-auto">
-                    {notifications.length === 0 ? (
-                      <div className="px-4 py-6 text-center text-sm text-text-muted">
-                        No new notifications
-                      </div>
-                    ) : (
-                      notifications.map((event) => (
-                        <div
-                          key={event.id}
-                          className="px-4 py-3 border-b border-border-subtle last:border-0 hover:bg-surface-2 cursor-pointer transition-colors"
+                {isNotificationsOpen && (
+                  <div className="absolute right-0 mt-2 w-80 bg-surface-1 border border-border-subtle rounded-xl shadow-lg z-50 overflow-hidden">
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-border-subtle">
+                      <h3 className="text-sm font-semibold text-text-primary">Notifications</h3>
+                      {unreadCount > 0 && (
+                        <button
+                          className="text-xs text-accent-500 hover:text-accent-600"
+                          onClick={markAllAsRead}
                         >
-                          <div className="flex items-start gap-2">
-                            <span
-                              className={`mt-0.5 w-2 h-2 rounded-full flex-shrink-0 ${
-                                event.severity === 'critical'
-                                  ? 'bg-red-500'
-                                  : event.severity === 'high'
-                                  ? 'bg-orange-500'
-                                  : 'bg-yellow-500'
-                              }`}
-                            />
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm text-text-primary truncate">{event.title}</p>
-                              <p className="text-xs text-text-muted mt-0.5">
-                                {new Date(event.created_at).toLocaleString()}
-                              </p>
+                          Mark all as read
+                        </button>
+                      )}
+                    </div>
+                    <div className="max-h-72 overflow-y-auto">
+                      {notifications.length === 0 ? (
+                        <div className="px-4 py-6 text-center text-sm text-text-muted">
+                          No new notifications
+                        </div>
+                      ) : (
+                        notifications.map((event) => (
+                          <div
+                            key={event.id}
+                            className="px-4 py-3 border-b border-border-subtle last:border-0 hover:bg-surface-2 cursor-pointer transition-colors"
+                          >
+                            <div className="flex items-start gap-2">
+                              <span
+                                className={`mt-0.5 w-2 h-2 rounded-full flex-shrink-0 ${
+                                  event.severity === 'critical'
+                                    ? 'bg-red-500'
+                                    : event.severity === 'high'
+                                    ? 'bg-orange-500'
+                                    : 'bg-yellow-500'
+                                }`}
+                              />
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm text-text-primary truncate">{event.title}</p>
+                                <p className="text-xs text-text-muted mt-0.5">
+                                  {new Date(event.created_at).toLocaleString()}
+                                </p>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      ))
-                    )}
+                        ))
+                      )}
+                    </div>
+                    <div className="px-4 py-2 border-t border-border-subtle">
+                      <Link
+                        to="/security/events"
+                        className="flex items-center justify-center gap-1 text-xs text-accent-500 hover:text-accent-600"
+                        onClick={() => setIsNotificationsOpen(false)}
+                      >
+                        View all events
+                        <ChevronRight className="w-3 h-3" />
+                      </Link>
+                    </div>
                   </div>
-                  <div className="px-4 py-2 border-t border-border-subtle">
-                    <Link
-                      to="/security/events"
-                      className="flex items-center justify-center gap-1 text-xs text-accent-500 hover:text-accent-600"
-                      onClick={() => setIsNotificationsOpen(false)}
-                    >
-                      View all events
-                      <ChevronRight className="w-3 h-3" />
-                    </Link>
-                  </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
 
             {/* Profile */}
             <div className="relative" ref={profileRef}>
@@ -306,6 +317,7 @@ export function AppLayout() {
                         <p className="text-xs text-text-muted truncate">
                           {user?.email}
                         </p>
+                        <p className="text-xs text-text-muted capitalize">{user?.role ?? 'No role'}</p>
                       </div>
                     </div>
                   </div>

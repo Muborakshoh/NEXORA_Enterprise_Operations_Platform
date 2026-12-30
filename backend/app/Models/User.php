@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\Permission;
+use App\Enums\Role;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -45,6 +47,20 @@ class User extends Authenticatable
     public function organization()
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    /** Read on every call, so a role change takes effect at once. Null: no access to any module. */
+    public function role(): ?Role
+    {
+        return Membership::where('organization_id', $this->organization_id)
+            ->where('user_id', $this->id)
+            ->whereHas('organization')
+            ->first()?->role;
+    }
+
+    public function hasPermission(Permission $permission): bool
+    {
+        return $this->role()?->allows($permission) ?? false;
     }
 
     public function organizations()

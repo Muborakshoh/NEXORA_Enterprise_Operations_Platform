@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
-
 use App\Models\AITool;
 use App\Models\AIToolExecution;
 use Illuminate\Http\Request;
@@ -12,10 +12,12 @@ use Illuminate\Support\Facades\Auth;
 
 class AIToolController extends Controller
 {
+    use ParsesFilters;
+
     public function index(Request $request): JsonResponse
     {
         $user = Auth::user();
-        $query = AITool::where('organization_id', $user->organization_id ?? $user->id);
+        $query = AITool::where('organization_id', $user->organization_id);
 
         if ($request->filled('search')) {
             $query->where('name', 'ilike', '%' . $request->get('search') . '%');
@@ -36,9 +38,9 @@ class AIToolController extends Controller
         ]);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
-        $item = AITool::findOrFail($id);
+        $item = $this->orgModel($request, AITool::class, $id);
         return response()->json($item);
     }
 
@@ -53,7 +55,7 @@ class AIToolController extends Controller
             'enabled' => 'nullable|boolean',
         ]);
 
-        $validated['organization_id'] = Auth::user()->organization_id ?? Auth::id();
+        $validated['organization_id'] = Auth::user()->organization_id;
 
         $item = AITool::create($validated);
         return response()->json($item, 201);
@@ -61,7 +63,7 @@ class AIToolController extends Controller
 
     public function update(Request $request, string $id): JsonResponse
     {
-        $item = AITool::findOrFail($id);
+        $item = $this->orgModel($request, AITool::class, $id);
 
         $validated = $request->validate([
             'name' => 'sometimes|string|max:255',
@@ -74,16 +76,16 @@ class AIToolController extends Controller
         return response()->json($item);
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(Request $request, string $id): JsonResponse
     {
-        $item = AITool::findOrFail($id);
+        $item = $this->orgModel($request, AITool::class, $id);
         $item->delete();
         return response()->json(['message' => 'Tool deleted']);
     }
 
     public function execute(Request $request, string $id): JsonResponse
     {
-        $tool = AITool::findOrFail($id);
+        $tool = $this->orgModel($request, AITool::class, $id);
         $validated = $request->validate([
             'arguments' => 'nullable|array',
         ]);
@@ -106,6 +108,7 @@ class AIToolController extends Controller
     public function executions(Request $request): JsonResponse
     {
         $executions = AIToolExecution::with('tool')
+            ->whereHas('tool', fn ($q) => $q->where('organization_id', $request->user()->organization_id))
             ->orderBy('created_at', 'desc')
             ->paginate(20);
 

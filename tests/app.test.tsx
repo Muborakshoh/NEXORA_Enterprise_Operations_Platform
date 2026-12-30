@@ -31,7 +31,7 @@ beforeEach(() => {
 
     if (!tokenManager.isAuthenticated()) return json({ message: 'Unauthenticated.' }, 401);
     if (url.pathname.endsWith('/auth/user')) {
-      return json({ success: true, data: { id: 'u1', name: 'Jane Roe', email: 'jane@example.test' } });
+      return json({ success: true, data: { id: 'u1', name: 'Jane Roe', email: 'jane@example.test', role: 'owner', permissions: ['crm.view', 'security.view'] } });
     }
     if (url.pathname.endsWith('/security/events')) {
       return json({ success: true, data: { data: [highEvent], total: 1 }, meta: { summary: {} } });

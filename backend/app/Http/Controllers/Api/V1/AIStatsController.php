@@ -18,7 +18,7 @@ class AIStatsController extends Controller
 {
     public function show(): JsonResponse
     {
-        $orgId = Auth::user()->organization_id ?? Auth::id();
+        $orgId = Auth::user()->organization_id;
 
         return response()->json([
             'total_assistants' => AIAssistant::where('organization_id', $orgId)->count(),

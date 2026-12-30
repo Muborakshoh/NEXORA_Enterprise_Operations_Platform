@@ -13,7 +13,7 @@ import { apiClient, LAST_ACTIVITY_KEY, tokenManager } from '../src/core/api/clie
 const json = (body: unknown, status = 200, headers = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 
-const user = { id: 'u1', name: 'Jane Roe', email: 'jane@example.test', organization_id: 'o1' };
+const user = { id: 'u1', name: 'Jane Roe', email: 'jane@example.test', organization_id: 'o1', role: 'owner', permissions: ['crm.view', 'security.view', 'audit.view'] };
 const FUTURE = '2099-01-01T00:00:00Z';
 
 type Handler = (init: RequestInit) => Response | Promise<Response>;
@@ -73,6 +73,22 @@ describe('signing in', () => {
     render(<App />);
     await signInThroughForm();
     expect(await screen.findByRole('alert')).toHaveTextContent('Try again in 42 s');
+  });
+});
+
+describe('roles', () => {
+  it('hides and blocks sections the role does not include', async () => {
+    tokenManager.setSession('stored', FUTURE);
+    handlers['/auth/user'] = () =>
+      json({ success: true, data: { ...user, role: 'member', permissions: ['crm.view', 'analytics.view'] } });
+    await router.navigate('/security/audit');
+    render(<App />);
+
+    expect(await screen.findByText('No access')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Audit Log' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Notifications')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sessions' })).toBeInTheDocument();
+    expect(callsTo('/security/events')).toEqual([]);
   });
 });
 

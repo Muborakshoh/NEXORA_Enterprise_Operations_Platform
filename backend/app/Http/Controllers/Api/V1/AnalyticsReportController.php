@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
-
 use App\Models\AnalyticsReport;
 use App\Models\AnalyticsReportExecution;
 use Illuminate\Http\Request;
@@ -12,10 +12,12 @@ use Illuminate\Support\Facades\Auth;
 
 class AnalyticsReportController extends Controller
 {
+    use ParsesFilters;
+
     public function index(Request $request): JsonResponse
     {
         $user = Auth::user();
-        $query = AnalyticsReport::where('organization_id', $user->organization_id ?? $user->id);
+        $query = AnalyticsReport::where('organization_id', $user->organization_id);
 
         if ($request->filled('search')) {
             $query->where('name', 'ilike', '%' . $request->get('search') . '%');
@@ -36,9 +38,9 @@ class AnalyticsReportController extends Controller
         ]);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
-        $item = AnalyticsReport::findOrFail($id);
+        $item = $this->orgModel($request, AnalyticsReport::class, $id);
         return response()->json($item);
     }
 
@@ -55,7 +57,7 @@ class AnalyticsReportController extends Controller
             'recipients' => 'nullable|array',
         ]);
 
-        $validated['organization_id'] = Auth::user()->organization_id ?? Auth::id();
+        $validated['organization_id'] = Auth::user()->organization_id;
         $validated['created_by'] = Auth::id();
 
         $item = AnalyticsReport::create($validated);
@@ -64,7 +66,7 @@ class AnalyticsReportController extends Controller
 
     public function update(Request $request, string $id): JsonResponse
     {
-        $item = AnalyticsReport::findOrFail($id);
+        $item = $this->orgModel($request, AnalyticsReport::class, $id);
 
         $validated = $request->validate([
             'name' => 'sometimes|string|max:255',
@@ -79,16 +81,16 @@ class AnalyticsReportController extends Controller
         return response()->json($item);
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(Request $request, string $id): JsonResponse
     {
-        $item = AnalyticsReport::findOrFail($id);
+        $item = $this->orgModel($request, AnalyticsReport::class, $id);
         $item->delete();
         return response()->json(['message' => 'Report deleted']);
     }
 
     public function execute(Request $request, string $id): JsonResponse
     {
-        $report = AnalyticsReport::findOrFail($id);
+        $report = $this->orgModel($request, AnalyticsReport::class, $id);
         $validated = $request->validate(['format' => 'required|string|in:pdf,csv,excel,json']);
 
         $execution = AnalyticsReportExecution::create([
@@ -102,7 +104,7 @@ class AnalyticsReportController extends Controller
 
     public function toggleSchedule(Request $request, string $id): JsonResponse
     {
-        $item = AnalyticsReport::findOrFail($id);
+        $item = $this->orgModel($request, AnalyticsReport::class, $id);
         $validated = $request->validate(['enabled' => 'required|boolean']);
 
         $schedule = $item->schedule ?? [];
@@ -112,9 +114,10 @@ class AnalyticsReportController extends Controller
         return response()->json($item);
     }
 
-    public function showExecution(string $executionId): JsonResponse
+    public function showExecution(Request $request, string $executionId): JsonResponse
     {
-        $execution = AnalyticsReportExecution::findOrFail($executionId);
+        $execution = AnalyticsReportExecution::whereHas('report', fn ($q) => $q->where('organization_id', $request->user()->organization_id))
+            ->findOrFail($executionId);
         return response()->json($execution);
     }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Services\SecurityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -76,6 +77,8 @@ class AuditLogController extends Controller
 
     public function export(Request $request): StreamedResponse
     {
+        SecurityLogger::audit($request->user(), 'export', 'audit_log', null, 'audit log', $request);
+
         $format = $request->input('format') === 'json' ? 'json' : 'csv';
 
         $logs = $this->filtered($request)

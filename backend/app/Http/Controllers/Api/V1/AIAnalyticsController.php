@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
-
 use App\Models\AIAnalytics;
 use App\Models\AIAnalyticsResult;
 use Illuminate\Http\Request;
@@ -12,10 +12,12 @@ use Illuminate\Support\Facades\Auth;
 
 class AIAnalyticsController extends Controller
 {
+    use ParsesFilters;
+
     public function index(Request $request): JsonResponse
     {
         $user = Auth::user();
-        $query = AIAnalytics::where('organization_id', $user->organization_id ?? $user->id);
+        $query = AIAnalytics::where('organization_id', $user->organization_id);
 
         if ($request->filled('search')) {
             $query->where('name', 'ilike', '%' . $request->get('search') . '%');
@@ -36,9 +38,9 @@ class AIAnalyticsController extends Controller
         ]);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
-        $item = AIAnalytics::findOrFail($id);
+        $item = $this->orgModel($request, AIAnalytics::class, $id);
         return response()->json($item);
     }
 
@@ -53,7 +55,7 @@ class AIAnalyticsController extends Controller
             'schedule' => 'nullable|array',
         ]);
 
-        $validated['organization_id'] = Auth::user()->organization_id ?? Auth::id();
+        $validated['organization_id'] = Auth::user()->organization_id;
         $validated['created_by'] = Auth::id();
 
         $item = AIAnalytics::create($validated);
@@ -62,7 +64,7 @@ class AIAnalyticsController extends Controller
 
     public function update(Request $request, string $id): JsonResponse
     {
-        $item = AIAnalytics::findOrFail($id);
+        $item = $this->orgModel($request, AIAnalytics::class, $id);
 
         $validated = $request->validate([
             'name' => 'sometimes|string|max:255',
@@ -75,16 +77,16 @@ class AIAnalyticsController extends Controller
         return response()->json($item);
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(Request $request, string $id): JsonResponse
     {
-        $item = AIAnalytics::findOrFail($id);
+        $item = $this->orgModel($request, AIAnalytics::class, $id);
         $item->delete();
         return response()->json(['message' => 'Analytics deleted']);
     }
 
-    public function run(string $id): JsonResponse
+    public function run(Request $request, string $id): JsonResponse
     {
-        $analytics = AIAnalytics::findOrFail($id);
+        $analytics = $this->orgModel($request, AIAnalytics::class, $id);
 
         $result = AIAnalyticsResult::create([
             'analytics_id' => $analytics->id,
@@ -106,8 +108,8 @@ class AIAnalyticsController extends Controller
 
     public function results(Request $request, string $id): JsonResponse
     {
-        $results = AIAnalyticsResult::where('analytics_id', $id)
-            ->orderBy('created_at', 'desc')
+        $results = $this->orgModel($request, AIAnalytics::class, $id)->results()
+            ->orderBy('started_at', 'desc')
             ->paginate(20);
 
         return response()->json([
@@ -117,7 +119,7 @@ class AIAnalyticsController extends Controller
 
     public function toggleSchedule(Request $request, string $id): JsonResponse
     {
-        $item = AIAnalytics::findOrFail($id);
+        $item = $this->orgModel($request, AIAnalytics::class, $id);
         $validated = $request->validate(['enabled' => 'required|boolean']);
 
         $schedule = $item->schedule ?? [];

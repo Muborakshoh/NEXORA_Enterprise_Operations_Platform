@@ -46,7 +46,7 @@ export function AssistantCard({ assistant, onEdit, onDelete, onChat, onClick }: 
           <div className="flex-1">
             <h3 className="font-medium text-text-primary">{assistant.name}</h3>
             <p className="text-xs text-text-muted mt-1">
-              {assistant.model} • {assistant.capabilities.length} capabilities
+              {assistant.model} • {assistant.capabilities?.length ?? 0} capabilities
             </p>
           </div>
         </div>
@@ -68,12 +68,12 @@ export function AssistantCard({ assistant, onEdit, onDelete, onChat, onClick }: 
       )}
 
       <div className="flex items-center gap-2 mb-3">
-        {assistant.capabilities.slice(0, 3).map((cap, idx) => (
+        {(assistant.capabilities ?? []).slice(0, 3).map((cap, idx) => (
           <span key={idx} className="text-xs px-2 py-0.5 bg-surface-2 text-text-muted rounded capitalize">
             {cap.replace('_', ' ')}
           </span>
         ))}
-        {assistant.capabilities.length > 3 && (
+        {(assistant.capabilities?.length ?? 0) > 3 && (
           <span className="text-xs text-text-muted">
             +{assistant.capabilities.length - 3} more
           </span>
@@ -167,7 +167,7 @@ export function ToolCard({ tool, onEdit, onDelete, onExecute, onClick }: ToolCar
       <div className="space-y-1 text-xs text-text-muted mb-3">
         <div className="flex justify-between">
           <span>Parameters:</span>
-          <span>{tool.parameters.length}</span>
+          <span>{tool.parameters?.length ?? 0}</span>
         </div>
         <div className="flex justify-between">
           <span>Return type:</span>
@@ -383,7 +383,7 @@ export function AnomalyDetectorCard({ detector, onEdit, onDelete, onToggle, onCl
         </div>
         <div className="flex justify-between">
           <span>Sensitivity:</span>
-          <span className="capitalize">{detector.config.sensitivity}</span>
+          <span className="capitalize">{detector.config?.sensitivity ?? "default"}</span>
         </div>
       </div>
 

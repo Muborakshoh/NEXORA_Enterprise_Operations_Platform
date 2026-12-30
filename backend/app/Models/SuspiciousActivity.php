@@ -2,13 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsAudit;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class SuspiciousActivity extends Model
 {
-    use HasFactory, HasUuids;
+    use HasFactory, HasUuids, RecordsAudit;
 
     protected $fillable = [
         'organization_id',
@@ -49,5 +50,11 @@ class SuspiciousActivity extends Model
     public function reviewedByUser()
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    /** Created by the platform itself; only what users do with them is audited. */
+    protected static function auditedEvents(): array
+    {
+        return ['updated' => 'update'];
     }
 }

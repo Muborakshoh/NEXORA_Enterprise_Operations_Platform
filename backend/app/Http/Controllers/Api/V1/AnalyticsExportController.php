@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
-
 use App\Models\AnalyticsExport;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -11,10 +11,12 @@ use Illuminate\Support\Facades\Auth;
 
 class AnalyticsExportController extends Controller
 {
+    use ParsesFilters;
+
     public function index(Request $request): JsonResponse
     {
         $user = Auth::user();
-        $query = AnalyticsExport::where('organization_id', $user->organization_id ?? $user->id);
+        $query = AnalyticsExport::where('organization_id', $user->organization_id);
 
         if ($request->has('type')) {
             $query->whereIn('type', (array) $request->get('type'));
@@ -41,9 +43,9 @@ class AnalyticsExportController extends Controller
         ]);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
-        $item = AnalyticsExport::findOrFail($id);
+        $item = $this->orgModel($request, AnalyticsExport::class, $id);
         return response()->json($item);
     }
 
@@ -58,7 +60,7 @@ class AnalyticsExportController extends Controller
             'columns' => 'nullable|array',
         ]);
 
-        $validated['organization_id'] = Auth::user()->organization_id ?? Auth::id();
+        $validated['organization_id'] = Auth::user()->organization_id;
         $validated['created_by'] = Auth::id();
         $validated['status'] = 'pending';
 
@@ -66,25 +68,25 @@ class AnalyticsExportController extends Controller
         return response()->json($item, 201);
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(Request $request, string $id): JsonResponse
     {
-        $item = AnalyticsExport::findOrFail($id);
+        $item = $this->orgModel($request, AnalyticsExport::class, $id);
         $item->delete();
         return response()->json(['message' => 'Export deleted']);
     }
 
-    public function download(string $id)
+    public function download(Request $request, string $id)
     {
-        $export = AnalyticsExport::findOrFail($id);
+        $export = $this->orgModel($request, AnalyticsExport::class, $id);
         if ($export->status !== 'completed' || !$export->download_url) {
             return response()->json(['message' => 'Export not ready'], 404);
         }
         return response()->download($export->download_url);
     }
 
-    public function status(string $id): JsonResponse
+    public function status(Request $request, string $id): JsonResponse
     {
-        $item = AnalyticsExport::findOrFail($id);
+        $item = $this->orgModel($request, AnalyticsExport::class, $id);
         return response()->json($item);
     }
 }

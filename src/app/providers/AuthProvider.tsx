@@ -7,7 +7,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { apiClient, onSessionRejected, tokenManager, UnauthorizedError } from '../../core/api/client';
-import type { AuthSession, AuthUser, RegisterPayload } from '../../core/types/auth';
+import type { AuthSession, AuthUser, Permission, RegisterPayload } from '../../core/types/auth';
 
 type AuthStatus = 'loading' | 'authenticated' | 'anonymous' | 'unavailable';
 
@@ -18,6 +18,8 @@ interface AuthContextType {
   status: AuthStatus;
   user: AuthUser | null;
   signOutReason: SignOutReason | null;
+  /** For hiding what the server would refuse anyway. */
+  can: (permission: Permission) => boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
   logout: (reason?: SignOutReason) => Promise<void>;
@@ -116,7 +118,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ ...state, login, register, logout, retry: () => void restore() }),
+    () => ({
+      ...state,
+      can: (permission: Permission) => state.user?.permissions.includes(permission) ?? false,
+      login,
+      register,
+      logout,
+      retry: () => void restore(),
+    }),
     [state, login, register, logout, restore],
   );
 

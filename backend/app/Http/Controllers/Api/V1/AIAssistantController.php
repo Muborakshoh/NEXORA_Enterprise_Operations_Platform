@@ -2,22 +2,25 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
-
 use App\Models\AIAssistant;
 use App\Models\AIConversation;
 use App\Models\AIMessage;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class AIAssistantController extends Controller
 {
+    use ParsesFilters;
+
     public function index(Request $request): JsonResponse
     {
         $user = Auth::user();
-        $query = AIAssistant::where('organization_id', $user->organization_id ?? $user->id);
+        $query = AIAssistant::where('organization_id', $user->organization_id);
 
         if ($request->filled('search')) {
             $query->where('name', 'ilike', '%' . $request->get('search') . '%');
@@ -38,9 +41,9 @@ class AIAssistantController extends Controller
         ]);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
-        $item = AIAssistant::findOrFail($id);
+        $item = $this->orgModel($request, AIAssistant::class, $id);
         return response()->json($item);
     }
 
@@ -57,7 +60,7 @@ class AIAssistantController extends Controller
             'is_active' => 'nullable|boolean',
         ]);
 
-        $validated['organization_id'] = Auth::user()->organization_id ?? Auth::id();
+        $validated['organization_id'] = Auth::user()->organization_id;
         $validated['created_by'] = Auth::id();
 
         $item = AIAssistant::create($validated);
@@ -66,7 +69,7 @@ class AIAssistantController extends Controller
 
     public function update(Request $request, string $id): JsonResponse
     {
-        $item = AIAssistant::findOrFail($id);
+        $item = $this->orgModel($request, AIAssistant::class, $id);
 
         $validated = $request->validate([
             'name' => 'sometimes|string|max:255',
@@ -82,9 +85,9 @@ class AIAssistantController extends Controller
         return response()->json($item);
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(Request $request, string $id): JsonResponse
     {
-        $item = AIAssistant::findOrFail($id);
+        $item = $this->orgModel($request, AIAssistant::class, $id);
         $item->delete();
         return response()->json(['message' => 'Assistant deleted']);
     }
@@ -93,14 +96,17 @@ class AIAssistantController extends Controller
     {
         $validated = $request->validate([
             'message' => 'required|string',
-            'conversation_id' => 'nullable|string',
+            'conversation_id' => 'nullable|uuid',
         ]);
 
-        $assistant = AIAssistant::findOrFail($id);
+        $assistant = $this->orgModel($request, AIAssistant::class, $id);
 
         $conversation = null;
         if (!empty($validated['conversation_id'])) {
-            $conversation = AIConversation::find($validated['conversation_id']);
+            // Private to its user, and bound to one assistant.
+            $conversation = AIConversation::where('user_id', Auth::id())
+                ->where('assistant_id', $assistant->id)
+                ->findOrFail($validated['conversation_id']);
         }
 
         if (!$conversation) {
@@ -126,7 +132,7 @@ class AIAssistantController extends Controller
                 $assistantResponse = $this->callExternalApi($assistant, $conversation, $validated['message']);
             } catch (\Exception $e) {
                 Log::warning('AI API failed: ' . $e->getMessage());
-                $assistantResponse = 'AI API error: ' . $e->getMessage();
+                $assistantResponse = 'The AI provider did not return an answer. An administrator can check the assistant settings.';
             }
         }
 
@@ -161,9 +167,9 @@ class AIAssistantController extends Controller
         ]);
     }
 
-    public function showConversation(string $id): JsonResponse
+    public function showConversation(Request $request, string $id): JsonResponse
     {
-        $conversation = AIConversation::with('messages')->findOrFail($id);
+        $conversation = AIConversation::with('messages')->where('user_id', Auth::id())->findOrFail($id);
         return response()->json($conversation);
     }
 
@@ -217,31 +223,13 @@ class AIAssistantController extends Controller
             'max_tokens' => $maxTokens,
         ];
 
-        $ch = curl_init('https://api.groq.com/openai/v1/chat/completions');
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
-        curl_setopt($ch, CURLOPT_HTTPHEADER, [
-            'Content-Type: application/json',
-            'Authorization: Bearer ' . $apiKey,
-        ]);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+        $data = $this->callProvider(
+            'https://api.groq.com/openai/v1/chat/completions',
+            ['Authorization' => 'Bearer ' . $apiKey],
+            $payload,
+        );
 
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $error = curl_error($ch);
-        curl_close($ch);
-
-        if ($error) {
-            throw new \Exception('Groq cURL error: ' . $error);
-        }
-
-        if ($httpCode !== 200) {
-            throw new \Exception('Groq API returned HTTP ' . $httpCode . ': ' . $response);
-        }
-
-        $data = json_decode($response, true);
-        return $data['choices'][0]['message']['content'] ?? throw new \Exception('No response from Groq API');
+        return $data['choices'][0]['message']['content'] ?? throw new \RuntimeException('empty answer');
     }
 
     private function callGeminiApi(string $apiKey, string $model, $history, string $message, float $temperature, int $maxTokens): string
@@ -259,7 +247,7 @@ class AIAssistantController extends Controller
             $contents[] = ['role' => 'user', 'parts' => [['text' => $message]]];
         }
 
-        $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key={$apiKey}";
+        $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($model) . ':generateContent';
 
         $payload = [
             'contents' => $contents,
@@ -269,27 +257,21 @@ class AIAssistantController extends Controller
             ],
         ];
 
-        $ch = curl_init($url);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
-        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+        // The key goes in a header: URLs end up in logs and error messages.
+        $data = $this->callProvider($url, ['x-goog-api-key' => $apiKey], $payload);
 
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $error = curl_error($ch);
-        curl_close($ch);
+        return $data['candidates'][0]['content']['parts'][0]['text'] ?? throw new \RuntimeException('empty answer');
+    }
 
-        if ($error) {
-            throw new \Exception('Gemini cURL error: ' . $error);
+    private function callProvider(string $url, array $headers, array $payload): array
+    {
+        $response = Http::withHeaders($headers)->timeout(30)->post($url, $payload);
+
+        // The body is left out: providers quote the rejected key in it.
+        if (! $response->successful()) {
+            throw new \RuntimeException('HTTP ' . $response->status());
         }
 
-        if ($httpCode !== 200) {
-            throw new \Exception('Gemini API returned HTTP ' . $httpCode . ': ' . $response);
-        }
-
-        $data = json_decode($response, true);
-        return $data['candidates'][0]['content']['parts'][0]['text'] ?? throw new \Exception('No response from Gemini API');
+        return $response->json() ?? [];
     }
 }

@@ -5,7 +5,8 @@
  */
 
 import type { ReactNode } from 'react';
-import { Navigate, useLocation, type Location } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, type Location } from 'react-router-dom';
+import type { Permission } from '../../core/types/auth';
 import { useAuth } from '../../app/providers/AuthProvider';
 import { useSessionTimeout } from '../hooks/useSessionTimeout';
 
@@ -53,6 +54,24 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
 function SignedIn({ children }: { children: ReactNode }) {
   useSessionTimeout();
   return <>{children}</>;
+}
+
+/** Part of the app that needs a permission. */
+export function RequirePermission({ permission }: { permission: Permission }) {
+  const { can } = useAuth();
+
+  if (!can(permission)) {
+    return (
+      <div className="p-8 text-center" role="alert">
+        <h1 className="text-xl font-semibold text-text-primary">No access</h1>
+        <p className="mt-2 text-text-secondary">
+          Your role does not include this section. Ask an administrator of your organization.
+        </p>
+      </div>
+    );
+  }
+
+  return <Outlet />;
 }
 
 /** Login and registration: a signed-in user goes on to the page they came for. */

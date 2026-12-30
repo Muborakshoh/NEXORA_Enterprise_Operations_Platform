@@ -57,7 +57,7 @@ class DashboardController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $data = $request->validate($this->rules(false));
+        $data = $request->validate($this->rules($request, false));
         $widgets = $data['widgets'] ?? [];
         $this->assertWidgetsRunnable($widgets);
 
@@ -90,7 +90,7 @@ class DashboardController extends Controller
     public function update(Request $request, string $id): JsonResponse
     {
         $dashboard = $this->orgModel($request, AnalyticsDashboard::class, $id);
-        $data = $request->validate($this->rules(true));
+        $data = $request->validate($this->rules($request, true));
 
         if (isset($data['widgets'])) {
             $this->assertWidgetsRunnable($data['widgets']);
@@ -156,7 +156,7 @@ class DashboardController extends Controller
         }
     }
 
-    private function rules(bool $partial): array
+    private function rules(Request $request, bool $partial): array
     {
         $presence = $partial ? ['sometimes', 'required'] : ['required'];
 
@@ -173,7 +173,7 @@ class DashboardController extends Controller
             'widgets.*.type' => ['required', Rule::in(self::WIDGET_TYPES)],
             'widgets.*.title' => ['required', 'string', 'max:255'],
             'widgets.*.config' => ['required', 'array'],
-            'widgets.*.config.data_source' => ['required', Rule::in($this->registry->ids())],
+            'widgets.*.config.data_source' => ['required', Rule::in($this->registry->idsFor($request->user()))],
             'widgets.*.config.metric' => ['nullable', 'string', 'max:100'],
             'widgets.*.config.dimensions' => ['nullable', 'array', 'max:' . AggregationEngine::MAX_DIMENSIONS],
             'widgets.*.config.dimensions.*' => ['string', 'max:100'],

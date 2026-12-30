@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsAudit;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class AIAssistant extends Model
 {
-    use HasFactory, HasUuids;
+    use HasFactory, HasUuids, RecordsAudit;
 
     protected $table = 'ai_assistants';
 
@@ -25,13 +27,23 @@ class AIAssistant extends Model
         'created_by',
     ];
 
+    protected $hidden = ['api_key'];
+
+    protected $appends = ['has_api_key'];
+
     protected function casts(): array
     {
         return [
+            'api_key' => 'encrypted',
             'capabilities' => 'array',
             'config' => 'array',
             'is_active' => 'boolean',
         ];
+    }
+
+    protected function hasApiKey(): Attribute
+    {
+        return Attribute::get(fn () => ! empty($this->attributes['api_key']));
     }
 
     public function organization()

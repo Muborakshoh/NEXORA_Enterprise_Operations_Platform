@@ -39,7 +39,7 @@ class ProductController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'sku' => 'required|string|max:100|unique:products,sku',
+            'sku' => ['required', 'string', 'max:100', Rule::unique('products', 'sku')->where('organization_id', $request->user()->organization_id)],
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'category_id' => ['nullable', 'uuid', Rule::exists('product_categories', 'id')->where('organization_id', $request->user()->organization_id)],

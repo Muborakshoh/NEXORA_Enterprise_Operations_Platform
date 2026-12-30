@@ -28,7 +28,7 @@ import { PlaceholderPage } from '../../pages/PlaceholderPage';
 import { AIProvider } from '../providers/AIProvider';
 import { AnalyticsProvider } from '../providers/AnalyticsProvider';
 import { SecurityProvider } from '../providers/SecurityProvider';
-import { GuestRoute, ProtectedRoute } from '../../shared/components/ProtectedRoute';
+import { GuestRoute, ProtectedRoute, RequirePermission } from '../../shared/components/ProtectedRoute';
 
 export const router = createBrowserRouter([
   { path: '/login', element: <GuestRoute><LoginPage /></GuestRoute> },
@@ -47,100 +47,78 @@ export const router = createBrowserRouter([
       </ProtectedRoute>
     ),
     children: [
-      // Overview
+      // Own account: every role
+      { path: '/', element: <DashboardPage /> },
+      { path: '/security/sessions', element: <SessionsPage /> },
       {
-        path: '/',
-        element: <DashboardPage />,
-      },
-
-      // Security
-      {
-        path: '/security/events',
-        element: <SecurityEventsPage />,
-      },
-      {
-        path: '/security/audit',
-        element: <AuditPage />,
+        element: <RequirePermission permission="security.view" />,
+        children: [
+          { path: '/security/events', element: <SecurityEventsPage /> },
+          { path: '/security/suspicious', element: <SuspiciousActivityPage /> },
+        ],
       },
       {
-        path: '/security/sessions',
-        element: <SessionsPage />,
+        element: <RequirePermission permission="audit.view" />,
+        children: [
+          { path: '/security/audit', element: <AuditPage /> },
+        ],
       },
       {
-        path: '/security/suspicious',
-        element: <SuspiciousActivityPage />,
-      },
-
-      // Placeholder pages for other modules
-      {
-        path: '/crm/*',
-        element: <PlaceholderPage title="CRM" module="Business" />,
+        element: <RequirePermission permission="crm.view" />,
+        children: [
+          { path: '/crm/*', element: <PlaceholderPage title="CRM" module="Business" /> },
+        ],
       },
       {
-        path: '/finance/*',
-        element: <PlaceholderPage title="Finance" module="Business" />,
+        element: <RequirePermission permission="finance.view" />,
+        children: [
+          { path: '/finance/*', element: <PlaceholderPage title="Finance" module="Business" /> },
+        ],
       },
       {
-        path: '/inventory/*',
-        element: <PlaceholderPage title="Inventory" module="Business" />,
+        element: <RequirePermission permission="inventory.view" />,
+        children: [
+          { path: '/inventory/*', element: <PlaceholderPage title="Inventory" module="Business" /> },
+        ],
       },
       {
-        path: '/infrastructure/*',
-        element: <PlaceholderPage title="Infrastructure" module="Infrastructure" />,
-      },
-      // Analytics
-      {
-        path: '/analytics/dashboards',
-        element: <DashboardsPage />,
+        element: <RequirePermission permission="infrastructure.view" />,
+        children: [
+          { path: '/infrastructure/*', element: <PlaceholderPage title="Infrastructure" module="Infrastructure" /> },
+        ],
       },
       {
-        path: '/analytics/reports',
-        element: <ReportsPage />,
+        element: <RequirePermission permission="analytics.view" />,
+        children: [
+          { path: '/analytics/dashboards', element: <DashboardsPage /> },
+          { path: '/analytics/reports', element: <ReportsPage /> },
+          { path: '/analytics/exports', element: <ExportsPage /> },
+          { path: '/analytics/aggregations', element: <AggregationsPage /> },
+          { path: '/analytics', element: <DashboardsPage /> },
+        ],
       },
       {
-        path: '/analytics/exports',
-        element: <ExportsPage />,
+        element: <RequirePermission permission="ai.view" />,
+        children: [
+          { path: '/ai/assistants', element: <AIAssistantsPage /> },
+          { path: '/ai/tools', element: <AIToolsPage /> },
+          { path: '/ai/analytics', element: <AIAnalyticsPage /> },
+          { path: '/ai/anomaly-detection', element: <AnomalyDetectionPage /> },
+          { path: '/ai/recommendations', element: <RecommendationsPage /> },
+        ],
       },
       {
-        path: '/analytics/aggregations',
-        element: <AggregationsPage />,
+        element: <RequirePermission permission="ai.use" />,
+        children: [
+          { path: '/ai/assistant', element: <AIAssistantChatPage /> },
+          { path: '/ai', element: <AIAssistantChatPage /> },
+        ],
       },
       {
-        path: '/analytics',
-        element: <DashboardsPage />,
-      },
-      // AI
-      {
-        path: '/ai/assistants',
-        element: <AIAssistantsPage />,
-      },
-      {
-        path: '/ai/assistant',
-        element: <AIAssistantChatPage />,
-      },
-      {
-        path: '/ai/tools',
-        element: <AIToolsPage />,
-      },
-      {
-        path: '/ai/analytics',
-        element: <AIAnalyticsPage />,
-      },
-      {
-        path: '/ai/anomaly-detection',
-        element: <AnomalyDetectionPage />,
-      },
-      {
-        path: '/ai/recommendations',
-        element: <RecommendationsPage />,
-      },
-      {
-        path: '/ai',
-        element: <AIAssistantChatPage />,
-      },
-      {
-        path: '/admin/*',
-        element: <PlaceholderPage title="Administration" module="Administration" />,
+        element: <RequirePermission permission="members.view" />,
+        children: [
+          { path: '/admin/*', element: <PlaceholderPage title="Administration" module="Administration" /> },
+        ],
       },
 
       // Catch-all

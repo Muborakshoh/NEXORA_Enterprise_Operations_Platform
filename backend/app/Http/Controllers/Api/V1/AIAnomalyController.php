@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
-
 use App\Models\AIAnomalyDetector;
 use App\Models\AIAnomaly;
 use Illuminate\Http\Request;
@@ -12,10 +12,18 @@ use Illuminate\Support\Facades\Auth;
 
 class AIAnomalyController extends Controller
 {
+    use ParsesFilters;
+
+    /** Anomalies belong to an organization through their detector. */
+    private function anomalies(Request $request)
+    {
+        return AIAnomaly::whereHas('detector', fn ($q) => $q->where('organization_id', $request->user()->organization_id));
+    }
+
     public function detectorsIndex(Request $request): JsonResponse
     {
         $user = Auth::user();
-        $query = AIAnomalyDetector::where('organization_id', $user->organization_id ?? $user->id);
+        $query = AIAnomalyDetector::where('organization_id', $user->organization_id);
 
         if ($request->filled('search')) {
             $query->where('name', 'ilike', '%' . $request->get('search') . '%');
@@ -36,9 +44,9 @@ class AIAnomalyController extends Controller
         ]);
     }
 
-    public function detectorsShow(string $id): JsonResponse
+    public function detectorsShow(Request $request, string $id): JsonResponse
     {
-        $item = AIAnomalyDetector::findOrFail($id);
+        $item = $this->orgModel($request, AIAnomalyDetector::class, $id);
         return response()->json($item);
     }
 
@@ -54,7 +62,7 @@ class AIAnomalyController extends Controller
             'enabled' => 'nullable|boolean',
         ]);
 
-        $validated['organization_id'] = Auth::user()->organization_id ?? Auth::id();
+        $validated['organization_id'] = Auth::user()->organization_id;
         $validated['created_by'] = Auth::id();
 
         $item = AIAnomalyDetector::create($validated);
@@ -63,7 +71,7 @@ class AIAnomalyController extends Controller
 
     public function detectorsUpdate(Request $request, string $id): JsonResponse
     {
-        $item = AIAnomalyDetector::findOrFail($id);
+        $item = $this->orgModel($request, AIAnomalyDetector::class, $id);
 
         $validated = $request->validate([
             'name' => 'sometimes|string|max:255',
@@ -76,16 +84,16 @@ class AIAnomalyController extends Controller
         return response()->json($item);
     }
 
-    public function detectorsDestroy(string $id): JsonResponse
+    public function detectorsDestroy(Request $request, string $id): JsonResponse
     {
-        $item = AIAnomalyDetector::findOrFail($id);
+        $item = $this->orgModel($request, AIAnomalyDetector::class, $id);
         $item->delete();
         return response()->json(['message' => 'Detector deleted']);
     }
 
     public function detectorsToggle(Request $request, string $id): JsonResponse
     {
-        $item = AIAnomalyDetector::findOrFail($id);
+        $item = $this->orgModel($request, AIAnomalyDetector::class, $id);
         $validated = $request->validate(['enabled' => 'required|boolean']);
         $item->update(['enabled' => $validated['enabled']]);
         return response()->json($item);
@@ -93,7 +101,8 @@ class AIAnomalyController extends Controller
 
     public function anomaliesIndex(Request $request): JsonResponse
     {
-        $query = AIAnomaly::with('detector');
+        $request->validate(['detector_id' => 'nullable|uuid']);
+        $query = $this->anomalies($request)->with('detector');
 
         if ($request->has('detector_id')) {
             $query->where('detector_id', $request->get('detector_id'));
@@ -114,21 +123,15 @@ class AIAnomalyController extends Controller
         $perPage = min(max((int) $request->get('per_page', 20), 1), 100);
         $items = $query->orderBy('created_at', 'desc')->paginate($perPage);
 
+        $bySeverity = $this->anomalies($request)->selectRaw('severity, count(*) as c')->groupBy('severity')->pluck('c', 'severity');
+        $byStatus = $this->anomalies($request)->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status');
+
         $summary = [
-            'total' => AIAnomaly::count(),
-            'by_severity' => [
-                'low' => AIAnomaly::where('severity', 'low')->count(),
-                'medium' => AIAnomaly::where('severity', 'medium')->count(),
-                'high' => AIAnomaly::where('severity', 'high')->count(),
-                'critical' => AIAnomaly::where('severity', 'critical')->count(),
-            ],
-            'by_status' => [
-                'detected' => AIAnomaly::where('status', 'detected')->count(),
-                'investigating' => AIAnomaly::where('status', 'investigating')->count(),
-                'confirmed' => AIAnomaly::where('status', 'confirmed')->count(),
-                'resolved' => AIAnomaly::where('status', 'resolved')->count(),
-                'false_positive' => AIAnomaly::where('status', 'false_positive')->count(),
-            ],
+            'total' => (int) $byStatus->sum(),
+            'by_severity' => collect(['low', 'medium', 'high', 'critical'])
+                ->mapWithKeys(fn ($key) => [$key => (int) ($bySeverity[$key] ?? 0)]),
+            'by_status' => collect(['detected', 'investigating', 'confirmed', 'resolved', 'false_positive'])
+                ->mapWithKeys(fn ($key) => [$key => (int) ($byStatus[$key] ?? 0)]),
         ];
 
         return response()->json([
@@ -138,15 +141,15 @@ class AIAnomalyController extends Controller
         ]);
     }
 
-    public function anomaliesShow(string $id): JsonResponse
+    public function anomaliesShow(Request $request, string $id): JsonResponse
     {
-        $item = AIAnomaly::with('detector')->findOrFail($id);
+        $item = $this->anomalies($request)->with('detector')->findOrFail($id);
         return response()->json($item);
     }
 
     public function anomaliesUpdateStatus(Request $request, string $id): JsonResponse
     {
-        $item = AIAnomaly::findOrFail($id);
+        $item = $this->anomalies($request)->findOrFail($id);
         $validated = $request->validate([
             'status' => 'required|string|in:detected,investigating,confirmed,resolved,false_positive',
         ]);
@@ -156,7 +159,7 @@ class AIAnomalyController extends Controller
 
     public function anomaliesResolve(Request $request, string $id): JsonResponse
     {
-        $item = AIAnomaly::findOrFail($id);
+        $item = $this->anomalies($request)->findOrFail($id);
         $validated = $request->validate(['resolution' => 'nullable|string']);
         $item->update([
             'status' => 'resolved',
