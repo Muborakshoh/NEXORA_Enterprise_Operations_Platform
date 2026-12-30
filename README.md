@@ -304,31 +304,39 @@ docker compose exec app php artisan migrate
 
 ## 🧪 Тестирование
 
-### Frontend
+| Уровень | Где | Что настоящее | Что подменено |
+|---|---|---|---|
+| Интерфейс | `tests/` | приложение целиком, маршруты и формы | сервер (`fetch`). Запрос к адресу, которого нет в `backend/routes/api.php`, проваливает тест |
+| API | `backend/tests/Feature/` | Laravel и PostgreSQL | ответы ИИ-провайдеров; очередь выполняется сразу, кэш в памяти |
+| Весь стек | `e2e/`, `scripts/test-stack.sh` | всё: nginx, PHP, PostgreSQL, Redis, RabbitMQ, воркер, браузер | ничего; ключа ИИ-провайдера нет, поэтому ответы ИИ здесь не проверяются |
+
+### Интерфейс
 
 ```bash
-# Запустить все тесты
 npm test
-
-# Запустить с покрытием
-npm run test:coverage
-
-# Запустить в watch mode
-npm run test:watch
 ```
 
-### Backend
+С покрытием: `npm run test:coverage`, с перезапуском при изменениях: `npm run test:watch`.
+
+### API
+
+Тесты работают только с отдельной базой `nexora_test`, с любой другой не запустятся.
 
 ```bash
-# Запустить все тесты
 docker compose exec app php artisan test
-
-# Запустить с покрытием
-docker compose exec app php artisan test --coverage
-
-# Запустить конкретный тест
-docker compose exec app php artisan test --filter CustomerControllerTest
 ```
+
+Один класс: `docker compose exec app php artisan test --filter FinanceTest`.
+
+### Весь стек
+
+Нужны Docker и браузер Playwright (один раз: `npx playwright install chromium`).
+
+```bash
+npm run test:e2e
+```
+
+Скрипт поднимает отдельную копию `docker-compose.prod.yml` с одноразовыми секретами на порту 18080, проверяет контейнеры, проходит основные сценарии в браузере, перезапускает PostgreSQL, Redis и RabbitMQ и всё за собой удаляет. Рабочие данные не затрагиваются. Переменные: `E2E_PORT`, `SKIP_BUILD=1`, `EXTRA_COMPOSE_FILE`.
 
 ## 📊 Мониторинг
 

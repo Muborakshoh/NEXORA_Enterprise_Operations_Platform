@@ -18,6 +18,11 @@ export default tseslint.config(
     },
   },
   {
+    // Playwright calls its own callback "use"; there is no React here.
+    files: ["e2e/**"],
+    rules: { "react-hooks/rules-of-hooks": "off" },
+  },
+  {
     files: ["*.config.js"],
     languageOptions: { globals: globals.node },
   },

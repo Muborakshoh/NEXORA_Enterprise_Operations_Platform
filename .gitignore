@@ -37,3 +37,7 @@ backend.backup/
 Thumbs.db
 backend/.env
 *.bak*
+
+# Playwright
+test-results/
+playwright-report/
