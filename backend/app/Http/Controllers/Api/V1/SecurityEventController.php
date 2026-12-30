@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
 use App\Models\SecurityEvent;
 use Illuminate\Http\JsonResponse;
@@ -9,21 +10,23 @@ use Illuminate\Http\Request;
 
 class SecurityEventController extends Controller
 {
+    use ParsesFilters;
+
     public function index(Request $request): JsonResponse
     {
         $query = SecurityEvent::where('organization_id', $request->user()->organization_id)
             ->with(['user', 'acknowledgedByUser']);
 
-        if ($request->has('severity')) {
-            $query->whereIn('severity', (array) $request->severity);
+        if ($severity = $this->csv($request, 'severity')) {
+            $query->whereIn('severity', $severity);
         }
 
-        if ($request->has('status')) {
-            $query->whereIn('status', (array) $request->status);
+        if ($status = $this->csv($request, 'status')) {
+            $query->whereIn('status', $status);
         }
 
-        if ($request->has('type')) {
-            $query->whereIn('type', (array) $request->type);
+        if ($type = $this->csv($request, 'type')) {
+            $query->whereIn('type', $type);
         }
 
         if ($request->has('search')) {

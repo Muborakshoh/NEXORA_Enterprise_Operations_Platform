@@ -11,11 +11,11 @@ use App\Http\Controllers\Api\V1\SessionController;
 use App\Http\Controllers\Api\V1\SuspiciousActivityController;
 use App\Http\Controllers\Api\V1\ServerController;
 use App\Http\Controllers\Api\V1\TransactionController;
-use App\Http\Controllers\Api\V1\AnalyticsDashboardController;
+use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\AnalyticsReportController;
 use App\Http\Controllers\Api\V1\AnalyticsExportController;
-use App\Http\Controllers\Api\V1\AnalyticsAggregationController;
-use App\Http\Controllers\Api\V1\AnalyticsDataSourceController;
+use App\Http\Controllers\Api\V1\AggregationController;
+use App\Http\Controllers\Api\V1\DataSourceController;
 use App\Http\Controllers\Api\V1\AnalyticsStatsController;
 use App\Http\Controllers\Api\V1\AIAssistantController;
 use App\Http\Controllers\Api\V1\AIToolController;
@@ -97,12 +97,12 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
     Route::post('security/rules/{id}/toggle', [SecurityRuleController::class, 'toggle']);
 
     // Analytics: dashboards
-    Route::get('analytics/dashboards', [AnalyticsDashboardController::class, 'index']);
-    Route::post('analytics/dashboards', [AnalyticsDashboardController::class, 'store']);
-    Route::get('analytics/dashboards/{id}', [AnalyticsDashboardController::class, 'show']);
-    Route::put('analytics/dashboards/{id}', [AnalyticsDashboardController::class, 'update']);
-    Route::delete('analytics/dashboards/{id}', [AnalyticsDashboardController::class, 'destroy']);
-    Route::post('analytics/dashboards/{id}/set-default', [AnalyticsDashboardController::class, 'setDefault']);
+    Route::get('analytics/dashboards', [DashboardController::class, 'index']);
+    Route::post('analytics/dashboards', [DashboardController::class, 'store']);
+    Route::get('analytics/dashboards/{id}', [DashboardController::class, 'show']);
+    Route::put('analytics/dashboards/{id}', [DashboardController::class, 'update']);
+    Route::delete('analytics/dashboards/{id}', [DashboardController::class, 'destroy']);
+    Route::post('analytics/dashboards/{id}/set-default', [DashboardController::class, 'setDefault']);
 
     // Analytics: reports
     Route::get('analytics/reports', [AnalyticsReportController::class, 'index']);
@@ -123,18 +123,18 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
     Route::get('analytics/exports/{id}/status', [AnalyticsExportController::class, 'status']);
 
     // Analytics: aggregations
-    Route::get('analytics/aggregations', [AnalyticsAggregationController::class, 'index']);
-    Route::post('analytics/aggregations', [AnalyticsAggregationController::class, 'store']);
-    Route::get('analytics/aggregations/{id}', [AnalyticsAggregationController::class, 'show']);
-    Route::put('analytics/aggregations/{id}', [AnalyticsAggregationController::class, 'update']);
-    Route::delete('analytics/aggregations/{id}', [AnalyticsAggregationController::class, 'destroy']);
-    Route::post('analytics/aggregations/{id}/execute', [AnalyticsAggregationController::class, 'execute']);
-    Route::get('analytics/aggregations/{id}/results', [AnalyticsAggregationController::class, 'results']);
+    Route::get('analytics/aggregations', [AggregationController::class, 'index']);
+    Route::post('analytics/aggregations', [AggregationController::class, 'store']);
+    Route::get('analytics/aggregations/{id}', [AggregationController::class, 'show']);
+    Route::put('analytics/aggregations/{id}', [AggregationController::class, 'update']);
+    Route::delete('analytics/aggregations/{id}', [AggregationController::class, 'destroy']);
+    Route::post('analytics/aggregations/{id}/execute', [AggregationController::class, 'execute']);
+    Route::get('analytics/aggregations/{id}/results', [AggregationController::class, 'results']);
 
     // Analytics: data sources
-    Route::get('analytics/data-sources', [AnalyticsDataSourceController::class, 'index']);
-    Route::get('analytics/data-sources/{id}', [AnalyticsDataSourceController::class, 'show']);
-    Route::get('analytics/data-sources/{id}/schema', [AnalyticsDataSourceController::class, 'schema']);
+    Route::get('analytics/data-sources', [DataSourceController::class, 'index']);
+    Route::get('analytics/data-sources/{id}', [DataSourceController::class, 'show']);
+    Route::get('analytics/data-sources/{id}/schema', [DataSourceController::class, 'schema']);
 
     // Analytics: stats
     Route::get('analytics/stats', [AnalyticsStatsController::class, 'show']);
