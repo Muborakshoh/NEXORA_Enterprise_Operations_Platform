@@ -58,7 +58,7 @@ class AggregationController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $data = $request->validate($this->rules(false));
+        $data = $request->validate($this->rules($request, false));
         $this->engine->plan($data);
 
         $aggregation = AnalyticsAggregation::create(
@@ -74,7 +74,7 @@ class AggregationController extends Controller
     public function update(Request $request, string $id): JsonResponse
     {
         $aggregation = $this->orgModel($request, AnalyticsAggregation::class, $id);
-        $data = $request->validate($this->rules(true));
+        $data = $request->validate($this->rules($request, true));
 
         $this->engine->plan(array_merge($aggregation->only(self::FIELDS), $data));
         $aggregation->update(Arr::only($data, self::FIELDS));
@@ -122,6 +122,12 @@ class AggregationController extends Controller
 
     private function compute(Request $request, AnalyticsAggregation $aggregation, mixed $timeRange): array
     {
+        abort_unless(
+            in_array($aggregation->data_source, $this->registry->idsFor($request->user()), true),
+            403,
+            'You do not have access to this data source.',
+        );
+
         $result = $this->engine->run($request->user()->organization_id, [
             'data_source' => $aggregation->data_source,
             'metric' => $aggregation->metric,
@@ -135,14 +141,14 @@ class AggregationController extends Controller
         return ['aggregation_id' => $aggregation->id] + $result;
     }
 
-    private function rules(bool $partial): array
+    private function rules(Request $request, bool $partial): array
     {
         $presence = $partial ? ['sometimes', 'required'] : ['required'];
 
         return [
             'name' => array_merge($presence, ['string', 'max:255']),
             'description' => ['nullable', 'string', 'max:1000'],
-            'data_source' => array_merge($presence, ['string', Rule::in($this->registry->ids())]),
+            'data_source' => array_merge($presence, ['string', Rule::in($this->registry->idsFor($request->user()))]),
             'metric' => array_merge($presence, ['string', 'max:100']),
             'aggregation_type' => array_merge($presence, [Rule::in(AggregationEngine::AGGREGATIONS)]),
             'dimensions' => ['nullable', 'array', 'max:' . AggregationEngine::MAX_DIMENSIONS],

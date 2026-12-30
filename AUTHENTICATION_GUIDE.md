@@ -1,349 +1,95 @@
-# Authentication Guide
-
-## 🔐 Login Credentials
-
-### Demo Mode (Current)
-
-The application is currently running in **demo mode**. You can use **any email and password** to log in:
-
-**Example credentials:**
-- **Email:** `admin@nexora.io` (or any email)
-- **Password:** `password123` (or any password)
-
-### Production Mode (Future)
-
-In production mode, you will need to:
-1. Register a new account via the registration page
-2. Verify your email address
-3. Use your registered credentials to log in
-
-## 📝 Registration
-
-### How to Register
-
-1. Navigate to the login page: `/login`
-2. Click on "Sign up" link at the bottom
-3. Fill in the registration form:
-   - **Full Name:** Your full name
-   - **Email:** Valid email address
-   - **Organization Name:** Your company/organization name
-   - **Password:** Minimum 8 characters with:
-     - At least one uppercase letter
-     - At least one lowercase letter
-     - At least one number
-   - **Confirm Password:** Must match the password
-
-### Password Requirements
-
-- Minimum 8 characters
-- Must contain uppercase letter (A-Z)
-- Must contain lowercase letter (a-z)
-- Must contain number (0-9)
-- Special characters recommended but not required
-
-### Password Strength Indicator
-
-The registration page includes a real-time password strength indicator:
-- **Weak** (red): Less than 3 requirements met
-- **Medium** (yellow): 3-4 requirements met
-- **Strong** (green): All 5 requirements met
-
-## 🔑 Authentication Flow
-
-### Current Flow (Demo)
-
-```
-User enters credentials
-    ↓
-Mock authentication (1 second delay)
-    ↓
-Store mock token in localStorage
-    ↓
-Redirect to dashboard
-```
-
-### Production Flow (Future)
-
-```
-User enters credentials
-    ↓
-API call to /auth/login
-    ↓
-Validate credentials
-    ↓
-Generate JWT token
-    ↓
-Store token in localStorage
-    ↓
-Redirect to dashboard
-```
-
-## 🛡️ Security Features
-
-### Implemented
-
-- ✅ Form validation
-- ✅ Password strength indicator
-- ✅ Password visibility toggle
-- ✅ Email format validation
-- ✅ Password confirmation matching
-- ✅ CSRF protection (ready for production)
-- ✅ Rate limiting (ready for production)
-
-### Planned for Production
-
-- [ ] Email verification
-- [ ] Two-factor authentication (2FA)
-- [ ] Password reset functionality
-- [ ] Session management
-- [ ] Account lockout after failed attempts
-- [ ] Password history prevention
-- [ ] Secure password hashing (bcrypt)
+# Аутентификация и права доступа
 
-## 📊 User Data Storage
+Laravel Sanctum, личные токены в заголовке `Authorization: Bearer <token>`. Других способов входа нет: cookie-сессии API не принимает, эндпоинта обновления токена нет, демо-аккаунтов нет.
 
-### Current Storage (Demo)
+## Эндпоинты
 
-User data is stored in browser localStorage:
+Все пути начинаются с `/api/v1`.
 
-```javascript
-// User data
-localStorage.setItem('nexora_user', JSON.stringify({
-  id: 'user-1234567890',
-  name: 'John Doe',
-  email: 'john@company.com',
-  organization: 'Acme Corporation'
-}));
+| Метод и путь | Доступ | Ограничение | Успешный ответ |
+|---|---|---|---|
+| `POST /auth/register` | открытый | 20 в час с одного IP | `201` `{user, token, expires_at}` |
+| `POST /auth/login` | открытый | на пару email + IP 5 в минуту и 20 в час, на email 100 в час, с одного IP 30 в минуту | `200` `{user, token, expires_at}` |
+| `GET /auth/user` | по токену | | `200` пользователь, его `role` и `permissions` |
+| `PATCH /auth/user` | по токену | | `200`, имя изменено |
+| `PUT /auth/password` | по токену | 5 в минуту | `200`, остальные токены удалены |
+| `POST /auth/invitation`, `POST /auth/accept-invitation` | по токену приглашения | 20 в минуту с IP | `200` данные приглашения, `201` `{user, token, expires_at}` |
+| `POST /auth/logout` | по токену | | `200`, текущий токен удалён |
+| `GET /security/sessions` | по токену | | `200` сессии текущего пользователя |
+| `POST /security/sessions/{id}/revoke` | по токену | | `200`, токен этой сессии удалён |
+| `POST /security/sessions/revoke-others` | по токену | | `200`, остальные токены удалены |
 
-// Auth token
-localStorage.setItem('nexora_auth_token', 'mock-token-1234567890');
-```
-
-### Production Storage (Future)
-
-In production, user data will be stored in the database:
-
-```sql
--- Users table
-CREATE TABLE users (
-  id UUID PRIMARY KEY,
-  name VARCHAR(255) NOT NULL,
-  email VARCHAR(255) UNIQUE NOT NULL,
-  password_hash VARCHAR(255) NOT NULL,
-  organization_id UUID REFERENCES organizations(id),
-  created_at TIMESTAMP DEFAULT NOW(),
-  updated_at TIMESTAMP DEFAULT NOW()
-);
-
--- Organizations table
-CREATE TABLE organizations (
-  id UUID PRIMARY KEY,
-  name VARCHAR(255) NOT NULL,
-  created_at TIMESTAMP DEFAULT NOW()
-);
-```
-
-## 🔄 Session Management
-
-### Current Session (Demo)
-
-- Session stored in localStorage
-- No expiration
-- No refresh mechanism
-- Cleared on logout
-
-### Production Session (Future)
-
-- JWT token with expiration (15 minutes)
-- Refresh token (7 days)
-- Automatic token refresh
-- Secure logout mechanism
-- Session invalidation on password change
-
-## 🚪 Logout
-
-To logout, clear the localStorage:
-
-```javascript
-localStorage.removeItem('nexora_auth_token');
-localStorage.removeItem('nexora_user');
-window.location.href = '/login';
-```
-
-## 🧪 Testing Authentication
-
-### Test Scenarios
-
-1. **Valid Login**
-   - Email: any valid email
-   - Password: any password
-   - Expected: Redirect to dashboard
-
-2. **Registration**
-   - Fill all required fields
-   - Use strong password
-   - Expected: Redirect to dashboard
-
-3. **Password Validation**
-   - Try weak password: "password"
-   - Expected: Validation error
-
-4. **Email Validation**
-   - Try invalid email: "notanemail"
-   - Expected: Validation error
-
-5. **Password Mismatch**
-   - Enter different passwords
-   - Expected: Validation error
-
-## 🔧 Development Notes
-
-### Mock Authentication
-
-The current authentication is mocked for development purposes. To implement real authentication:
-
-1. **Backend API Endpoints**
-   ```
-   POST /api/v1/auth/register
-   POST /api/v1/auth/login
-   POST /api/v1/auth/logout
-   POST /api/v1/auth/refresh
-   POST /api/v1/auth/forgot-password
-   POST /api/v1/auth/reset-password
-   ```
-
-2. **Security Measures**
-   - Use bcrypt for password hashing
-   - Implement JWT for tokens
-   - Add rate limiting
-   - Enable CORS properly
-   - Use HTTPS in production
-
-3. **Database**
-   - Store users in PostgreSQL
-   - Use UUID for user IDs
-   - Implement proper indexing
-   - Add audit logging
-
-### Environment Variables
-
-Add to `.env`:
-
-```env
-# Authentication
-VITE_AUTH_ENABLED=true
-VITE_JWT_SECRET=your-secret-key
-VITE_JWT_EXPIRES_IN=15m
-VITE_REFRESH_TOKEN_EXPIRES_IN=7d
-
-# Email (for verification)
-VITE_SMTP_HOST=smtp.example.com
-VITE_SMTP_PORT=587
-VITE_SMTP_USER=your-email
-VITE_SMTP_PASSWORD=your-password
-```
-
-## 📚 API Documentation
-
-### Register Endpoint (Future)
-
-```http
-POST /api/v1/auth/register
-Content-Type: application/json
-
-{
-  "name": "John Doe",
-  "email": "john@company.com",
-  "password": "SecurePass123",
-  "organization_name": "Acme Corporation"
-}
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "user": {
-      "id": "uuid-here",
-      "name": "John Doe",
-      "email": "john@company.com",
-      "organization": {
-        "id": "org-uuid-here",
-        "name": "Acme Corporation"
-      }
-    },
-    "token": "jwt-token-here",
-    "refresh_token": "refresh-token-here"
-  }
-}
-```
-
-### Login Endpoint (Future)
-
-```http
-POST /api/v1/auth/login
-Content-Type: application/json
-
-{
-  "email": "john@company.com",
-  "password": "SecurePass123"
-}
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "user": {
-      "id": "uuid-here",
-      "name": "John Doe",
-      "email": "john@company.com"
-    },
-    "token": "jwt-token-here",
-    "refresh_token": "refresh-token-here"
-  }
-}
-```
-
-## 🎯 Next Steps
-
-1. **Implement Backend Authentication**
-   - Create auth endpoints
-   - Implement password hashing
-   - Add JWT token generation
-
-2. **Add Email Verification**
-   - Send verification email
-   - Verify email on registration
-   - Allow resending verification
-
-3. **Implement Password Reset**
-   - Forgot password flow
-   - Email with reset link
-   - Reset password form
-
-4. **Add Two-Factor Authentication**
-   - TOTP-based 2FA
-   - Backup codes
-   - Remember device option
-
-5. **Enhance Security**
-   - Rate limiting
-   - Account lockout
-   - Session management
-   - Audit logging
-
-## 📞 Support
-
-For authentication issues:
-- Check browser console for errors
-- Verify localStorage is enabled
-- Clear browser cache and cookies
-- Check network tab for API errors
-
----
-
-**Last Updated:** Phase 13 - Production Hardening
-**Status:** Demo Mode (Mock Authentication)
+Для всех запросов с токеном: 300 в минуту на пользователя; выгрузки, отчёты и агрегации 60 в минуту, запросы к ИИ 20 в минуту.
+
+Данные лежат в поле `data`: `{"success": true, "data": {...}}`.
+
+| Код | Значение |
+|---|---|
+| `401` | Токена нет, он отозван или истёк |
+| `403` | Роль не даёт этого права |
+| `404` | Записи нет или она принадлежит другой организации |
+| `422` | Ошибка в данных, в том числе неверный email или пароль. Подробности в `errors` |
+| `429` | Слишком много попыток. Время ожидания в заголовке `Retry-After` |
+
+## Регистрация
+
+Поля: `name`, `email`, `password`, `password_confirmation`, `organization_name`.
+
+- Пароль: от 8 до 72 символов, строчная и заглавная буквы, цифра.
+- Email приводится к нижнему регистру, вход от регистра не зависит.
+- Организация, пользователь и токен создаются в одной транзакции.
+- Организация всегда новая, зарегистрировавшийся становится её владельцем. `organization_id` из запроса игнорируется.
+
+## Сессия
+
+- Токен действует `SANCTUM_EXPIRATION` минут с момента входа (по умолчанию 480) и не продлевается. Затем нужен повторный вход.
+- После 10 минут бездействия браузер завершает сессию и отзывает токен.
+- Выход отзывает токен на сервере и действует на все вкладки.
+- После перезагрузки страницы пользователь запрашивается через `GET /auth/user`. Если сервер недоступен, сессия сохраняется и предлагается повторить.
+- Просроченные токены удаляет планировщик раз в сутки.
+
+## Организации и роли
+
+Организация берётся только из учётной записи. Чужая запись неотличима от несуществующей: `404`.
+
+| Раздел | `owner`, `admin` | `member` | `viewer` |
+|---|---|---|---|
+| CRM, финансы, склад, инфраструктура, аналитика | чтение и изменение | чтение и изменение | чтение |
+| ИИ: ассистенты, инструменты, детекторы | чтение и изменение | чтение | чтение |
+| ИИ: чат, запуск инструментов и анализа | да | да | нет |
+| События и правила безопасности, журнал аудита | да | нет | нет |
+| Список участников | да | да | да |
+| Смена ролей | да, с ограничениями ниже | нет | нет |
+
+- `GET /organization/members` возвращает участников, `PATCH /organization/members/{id}` с полем `role` меняет роль.
+- Назначать и снимать `owner` и `admin` может только владелец. Свою роль не меняет никто, поэтому хотя бы один владелец остаётся всегда.
+- Смена роли действует со следующего запроса. Пользователь без роли не видит ни одного раздела.
+- Аналитика не открывает данные, которых роль не видит в самом разделе: `member` не запустит агрегацию по журналу аудита.
+- Интерфейс скрывает недоступные разделы, но решает всегда сервер.
+- Права перечислены в `Enums/Permission`, роли в `Enums/Role`, требования маршрутов в `routes/api.php`. Маршрут без права не пройдёт `AccessControlTest`.
+
+Создание, изменение и удаление записей попадают в журнал аудита. Для изменений сохраняются имена полей, но не значения. Скачивание отчётов и выгрузок тоже записывается.
+
+Записи аудита можно только добавлять: изменение, удаление и очистку таблицы отклоняет триггер базы, в том числе при каскадном удалении пользователя или организации. Это защита от ошибок и внедрённых запросов, но не от администратора базы, который может снять триггер.
+
+Ключи провайдеров ИИ зашифрованы ключом `APP_KEY`, API их не возвращает. При смене провайдера нужен новый ключ, прежний другому провайдеру не отправляется. При смене `APP_KEY` старый нужно указать в `APP_PREVIOUS_KEYS`, иначе ключи придётся ввести заново.
+
+## Решения и риски
+
+**Токен в `localStorage`.** Запросы не несут cookie, поэтому CSRF невозможен. Обратная сторона: при XSS скрипт может прочитать токен. Риск ограничивают строгая политика CSP (скрипты и запросы только со своего адреса, см. `docker/nginx/prod.conf`), срок жизни, отзыв и завершение по бездействию, но не устраняют. Более стойкий вариант, cookie с `HttpOnly`, требует перевода обеих сторон на сессии Sanctum.
+
+**Перебор аккаунтов.** Вход отвечает одинаково, и по тексту, и по времени, для неизвестного email и неверного пароля. Регистрация сообщает, что email занят. Скрыть это можно только с подтверждением адреса по почте, которого пока нет.
+
+**Перебор пароля с разных IP.** После 100 попыток за час вход в аккаунт закрывается до конца часа. Один адрес такой предел не исчерпает, но тот, у кого их хотя бы пять, может ненадолго закрыть вход чужому аккаунту. Открытые сессии при этом работают.
+
+**Правила безопасности.** `/security/rules` хранит правила, но ничто их не исполняет: правило «заблокировать» никого не блокирует. В интерфейсе правил нет.
+
+**IP клиента.** За прокси его адрес берётся из `X-Forwarded-For`, только если прокси указан в `TRUSTED_PROXIES`. Без этого ограничения попыток станут общими для всех пользователей. В `docker-compose.prod.yml` доверены частные сети.
+
+**Пока не реализовано:** подтверждение email, сброс пароля, двухфакторная аутентификация.
+
+## Где искать код
+
+- Сервер: `AuthController`, `AuthService`, `Http/Requests/Auth`, `config/sanctum.php`, лимиты в `AppServiceProvider`.
+- Клиент: `AuthProvider`, `ProtectedRoute`, `useSessionTimeout`, `tokenManager` в `src/core/api/client.ts`.
+- Тесты: `backend/tests/Feature/AuthTest.php`, `backend/tests/Feature/AccessControlTest.php`, `backend/tests/Feature/SecurityTest.php`, `tests/auth.test.tsx`.

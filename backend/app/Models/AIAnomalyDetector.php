@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsAudit;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AIAnomalyDetector extends Model
 {
-    use HasFactory, HasUuids;
+    use HasFactory, HasUuids, RecordsAudit;
 
     protected $table = 'ai_anomaly_detectors';
 
@@ -32,17 +35,17 @@ class AIAnomalyDetector extends Model
         ];
     }
 
-    public function organization()
+    public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
     }
 
-    public function createdBy()
+    public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
-    public function anomalies()
+    public function anomalies(): HasMany
     {
         return $this->hasMany(AIAnomaly::class, 'detector_id');
     }

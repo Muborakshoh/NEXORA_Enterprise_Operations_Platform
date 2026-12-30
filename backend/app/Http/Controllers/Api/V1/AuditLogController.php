@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Services\SecurityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -37,14 +38,7 @@ class AuditLogController extends Controller
         if ($request->filled('ip_address')) {
             $query->where('ip_address', $request->input('ip_address'));
         }
-        if ($request->filled('search') && is_string($request->input('search'))) {
-            $search = '%' . $request->input('search') . '%';
-            $query->where(function ($q) use ($search) {
-                $q->where('resource_name', 'ilike', $search)
-                    ->orWhere('resource_type', 'ilike', $search)
-                    ->orWhere('action', 'ilike', $search);
-            });
-        }
+        $this->applySearch($query, $request, ['resource_name', 'resource_type', 'action', 'ip_address', 'user.name']);
 
         return $this->applyDates($query, $request);
     }
@@ -76,6 +70,8 @@ class AuditLogController extends Controller
 
     public function export(Request $request): StreamedResponse
     {
+        SecurityLogger::audit($request->user(), 'export', 'audit_log', null, 'audit log', $request);
+
         $format = $request->input('format') === 'json' ? 'json' : 'csv';
 
         $logs = $this->filtered($request)

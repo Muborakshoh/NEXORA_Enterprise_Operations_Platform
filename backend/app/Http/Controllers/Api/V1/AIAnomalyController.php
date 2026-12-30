@@ -2,44 +2,45 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\HidesSources;
+use App\Http\Controllers\Api\V1\Concerns\ParsesFilters;
 use App\Http\Controllers\Controller;
-
 use App\Models\AIAnomalyDetector;
 use App\Models\AIAnomaly;
+use App\Services\Ai\AnomalyService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 
 class AIAnomalyController extends Controller
 {
-    public function detectorsIndex(Request $request): JsonResponse
+    use HidesSources, ParsesFilters;
+
+    private const STATUSES = ['detected', 'investigating', 'confirmed', 'resolved', 'false_positive'];
+
+    public function __construct(private readonly AnomalyService $service) {}
+
+    /** Anomalies belong to an organization through their detector. */
+    private function anomalies(Request $request)
     {
-        $user = Auth::user();
-        $query = AIAnomalyDetector::where('organization_id', $user->organization_id ?? $user->id);
-
-        if ($request->filled('search')) {
-            $query->where('name', 'ilike', '%' . $request->get('search') . '%');
-        }
-        if ($request->has('algorithm')) {
-            $query->whereIn('algorithm', (array) $request->get('algorithm'));
-        }
-        if ($request->has('enabled')) {
-            $query->where('enabled', $request->boolean('enabled'));
-        }
-
-        $perPage = min(max((int) $request->get('per_page', 20), 1), 100);
-        $items = $query->orderBy('updated_at', 'desc')->paginate($perPage);
-
-        return response()->json([
-            'detectors' => $items->items(),
-            'total' => $items->total(),
-        ]);
+        return AIAnomaly::whereHas('detector', fn ($q) => $this->visible($q->where('organization_id', $request->user()->organization_id), $request));
     }
 
-    public function detectorsShow(string $id): JsonResponse
+    public function detectorsIndex(Request $request): JsonResponse
     {
-        $item = AIAnomalyDetector::findOrFail($id);
-        return response()->json($item);
+        $query = $this->visible(AIAnomalyDetector::where('organization_id', $request->user()->organization_id), $request);
+        $this->applySearch($query, $request, ['name', 'description', 'metric']);
+        $this->applyValues($query, $request, ['algorithm']);
+        $this->applyFlag($query, $request, 'enabled');
+
+        return $this->page($request, $query->orderByDesc('created_at'), 'detectors');
+    }
+
+    public function detectorsShow(Request $request, string $id): JsonResponse
+    {
+        $item = $this->visibleModel($request, AIAnomalyDetector::class, $id);
+        return $this->ok($item);
     }
 
     public function detectorsStore(Request $request): JsonResponse
@@ -47,121 +48,106 @@ class AIAnomalyController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
-            'data_source' => 'required|string',
-            'metric' => 'required|string',
-            'algorithm' => 'required|string|in:statistical,ml,isolation_forest,lstm,machine_learning,time_series,autoencoder,custom',
+            'data_source' => ['required', ...$this->readableSource($request)],
+            'metric' => 'required|string|max:255',
+            // The only one that is implemented.
+            'algorithm' => 'required|string|in:statistical',
             'config' => 'nullable|array',
-            'enabled' => 'nullable|boolean',
+            'config.sensitivity' => 'nullable|in:low,medium,high',
+            'config.window_size' => 'nullable|integer|between:'.AnomalyService::MIN_WINDOW.','.AnomalyService::MAX_WINDOW,
+            'config.threshold' => 'nullable|numeric|between:1,20',
+            'enabled' => 'sometimes|boolean',
         ]);
 
-        $validated['organization_id'] = Auth::user()->organization_id ?? Auth::id();
+        $this->service->plan($validated['data_source'], $validated['metric']);
+
+        $validated['organization_id'] = Auth::user()->organization_id;
         $validated['created_by'] = Auth::id();
 
         $item = AIAnomalyDetector::create($validated);
-        return response()->json($item, 201);
+        return $this->ok($item->refresh(), 201);
     }
 
     public function detectorsUpdate(Request $request, string $id): JsonResponse
     {
-        $item = AIAnomalyDetector::findOrFail($id);
+        $item = $this->visibleModel($request, AIAnomalyDetector::class, $id);
 
         $validated = $request->validate([
             'name' => 'sometimes|string|max:255',
             'description' => 'nullable|string',
             'config' => 'nullable|array',
-            'enabled' => 'nullable|boolean',
+            'config.sensitivity' => 'nullable|in:low,medium,high',
+            'config.window_size' => 'nullable|integer|between:'.AnomalyService::MIN_WINDOW.','.AnomalyService::MAX_WINDOW,
+            'config.threshold' => 'nullable|numeric|between:1,20',
+            'enabled' => 'sometimes|boolean',
         ]);
 
         $item->update($validated);
-        return response()->json($item);
+        return $this->ok($item);
     }
 
-    public function detectorsDestroy(string $id): JsonResponse
+    public function detectorsDestroy(Request $request, string $id): JsonResponse
     {
-        $item = AIAnomalyDetector::findOrFail($id);
+        $item = $this->visibleModel($request, AIAnomalyDetector::class, $id);
         $item->delete();
-        return response()->json(['message' => 'Detector deleted']);
+        return $this->ok(null);
     }
 
     public function detectorsToggle(Request $request, string $id): JsonResponse
     {
-        $item = AIAnomalyDetector::findOrFail($id);
+        $item = $this->visibleModel($request, AIAnomalyDetector::class, $id);
         $validated = $request->validate(['enabled' => 'required|boolean']);
         $item->update(['enabled' => $validated['enabled']]);
-        return response()->json($item);
+        return $this->ok($item);
+    }
+
+    public function detectorsRun(Request $request, string $id): JsonResponse
+    {
+        return $this->ok($this->service->run($this->visibleModel($request, AIAnomalyDetector::class, $id)));
     }
 
     public function anomaliesIndex(Request $request): JsonResponse
     {
-        $query = AIAnomaly::with('detector');
+        $request->validate(['detector_id' => 'nullable|uuid']);
 
-        if ($request->has('detector_id')) {
-            $query->where('detector_id', $request->get('detector_id'));
-        }
-        if ($request->has('severity')) {
-            $query->whereIn('severity', (array) $request->get('severity'));
-        }
-        if ($request->has('status')) {
-            $query->whereIn('status', (array) $request->get('status'));
-        }
-        if ($request->filled('date_from')) {
-            $query->whereDate('created_at', '>=', $request->get('date_from'));
-        }
-        if ($request->filled('date_to')) {
-            $query->whereDate('created_at', '<=', $request->get('date_to'));
-        }
+        $query = $this->anomalies($request)->with('detector');
+        $this->applyValues($query, $request, ['detector_id', 'severity', 'status']);
+        $this->applyDates($query, $request);
 
-        $perPage = min(max((int) $request->get('per_page', 20), 1), 100);
-        $items = $query->orderBy('created_at', 'desc')->paginate($perPage);
-
-        $summary = [
-            'total' => AIAnomaly::count(),
-            'by_severity' => [
-                'low' => AIAnomaly::where('severity', 'low')->count(),
-                'medium' => AIAnomaly::where('severity', 'medium')->count(),
-                'high' => AIAnomaly::where('severity', 'high')->count(),
-                'critical' => AIAnomaly::where('severity', 'critical')->count(),
-            ],
-            'by_status' => [
-                'detected' => AIAnomaly::where('status', 'detected')->count(),
-                'investigating' => AIAnomaly::where('status', 'investigating')->count(),
-                'confirmed' => AIAnomaly::where('status', 'confirmed')->count(),
-                'resolved' => AIAnomaly::where('status', 'resolved')->count(),
-                'false_positive' => AIAnomaly::where('status', 'false_positive')->count(),
-            ],
-        ];
-
-        return response()->json([
-            'anomalies' => $items->items(),
-            'total' => $items->total(),
-            'summary' => $summary,
+        return $this->page($request, $query->orderByDesc('created_at'), 'anomalies', [
+            'summary' => $this->countByStatus($this->anomalies($request), self::STATUSES),
         ]);
     }
 
-    public function anomaliesShow(string $id): JsonResponse
+    public function anomaliesShow(Request $request, string $id): JsonResponse
     {
-        $item = AIAnomaly::with('detector')->findOrFail($id);
-        return response()->json($item);
+        $item = $this->anomalies($request)->with('detector')->findOrFail($id);
+        return $this->ok($item);
     }
 
     public function anomaliesUpdateStatus(Request $request, string $id): JsonResponse
     {
-        $item = AIAnomaly::findOrFail($id);
-        $validated = $request->validate([
-            'status' => 'required|string|in:detected,investigating,confirmed,resolved,false_positive',
+        $item = $this->anomalies($request)->findOrFail($id);
+
+        $validated = $request->validate(['status' => ['required', Rule::in(self::STATUSES)]]);
+
+        $item->update([
+            'status' => $validated['status'],
+            'resolved_at' => $validated['status'] === 'resolved' ? now() : null,
         ]);
-        $item->update(['status' => $validated['status']]);
-        return response()->json($item);
+
+        return $this->ok($item);
     }
 
     public function anomaliesResolve(Request $request, string $id): JsonResponse
     {
-        $item = AIAnomaly::findOrFail($id);
-        $validated = $request->validate(['resolution' => 'nullable|string']);
+        $item = $this->anomalies($request)->findOrFail($id);
+        $validated = $request->validate(['resolution' => 'nullable|string|max:2000']);
         $item->update([
             'status' => 'resolved',
             'resolved_at' => now(),
+            'context' => array_merge($item->context ?? [], ['resolution' => $validated['resolution'] ?? null]),
         ]);
-        return response()->json($item);
+        return $this->ok($item);
     }
 }

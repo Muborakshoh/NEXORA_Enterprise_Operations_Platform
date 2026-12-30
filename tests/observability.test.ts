@@ -16,8 +16,12 @@ import {
 describe('Observability Utilities', () => {
   beforeEach(() => {
     // Reset singletons
+    Logger.getInstance().setMinLevel(LogLevel.DEBUG);
+    Logger.getInstance().clearTraceContext();
     Logger.getInstance().clearLogs();
     MetricsCollector.getInstance().reset();
+    Tracer.getInstance().cleanup(-Infinity);
+    ErrorTracker.getInstance().clearErrors();
   });
 
   describe('Logger', () => {
@@ -253,7 +257,7 @@ describe('Observability Utilities', () => {
       const span2 = tracer.continueTrace(traceId, 'parent', 'span2');
 
       const spans = tracer.getTraceSpans(traceId);
-      expect(spans).toHaveLength(2);
+      expect(spans).toEqual([span1, span2]);
     });
 
     it('should export traces as JSON', () => {
@@ -401,7 +405,7 @@ describe('Observability Utilities', () => {
   });
 
   describe('HealthCheck', () => {
-    it('should register health checks', () => {
+    it('should register health checks', async () => {
       const health = HealthCheck.getInstance();
       
       health.registerCheck('test', async () => true);

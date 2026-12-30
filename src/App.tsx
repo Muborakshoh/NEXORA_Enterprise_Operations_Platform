@@ -1,28 +1,18 @@
 /**
  * NEXORA Application Entry Point
- * 
- * Composes all providers and renders the application.
- * Provider order matters — outer providers wrap inner ones.
- * 
- * Architecture:
- *   ErrorBoundary → ThemeProvider → AuthProvider → SecurityProvider → RouterProvider
+ *
+ * AuthProvider wraps the router. The module providers live inside the protected
+ * layout (see app/routes), so their data disappears when the user signs out.
  */
 
-import React from 'react';
 import { RouterProvider } from 'react-router-dom';
-import { SecurityProvider } from './app/providers/SecurityProvider';
-import { AnalyticsProvider } from './app/providers/AnalyticsProvider';
-import { AIProvider } from './app/providers/AIProvider';
+import { AuthProvider } from './app/providers/AuthProvider';
 import { router } from './app/routes';
 
 export default function App() {
   return (
-    <SecurityProvider>
-      <AnalyticsProvider>
-        <AIProvider>
-          <RouterProvider router={router} />
-        </AIProvider>
-      </AnalyticsProvider>
-    </SecurityProvider>
+    <AuthProvider>
+      <RouterProvider router={router} />
+    </AuthProvider>
   );
 }

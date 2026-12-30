@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsAudit;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AnalyticsExport extends Model
 {
-    use HasFactory, HasUuids;
+    use HasFactory, HasUuids, RecordsAudit;
 
     protected $table = 'analytics_exports';
 
@@ -26,7 +28,11 @@ class AnalyticsExport extends Model
         'download_url',
         'file_size',
         'expires_at',
+        'file_path',
+        'error',
     ];
+
+    protected $hidden = ['file_path'];
 
     protected function casts(): array
     {
@@ -39,12 +45,12 @@ class AnalyticsExport extends Model
         ];
     }
 
-    public function organization()
+    public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
     }
 
-    public function createdBy()
+    public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }

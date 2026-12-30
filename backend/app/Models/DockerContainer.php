@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DockerContainer extends Model
 {
@@ -42,17 +44,17 @@ class DockerContainer extends Model
         ];
     }
 
-    public function organization()
+    public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
     }
 
-    public function server()
+    public function server(): BelongsTo
     {
         return $this->belongsTo(Server::class);
     }
 
-    public function infrastructureAlerts()
+    public function infrastructureAlerts(): HasMany
     {
         return $this->hasMany(InfrastructureAlert::class, 'resource_id')
             ->where('resource_type', 'container');

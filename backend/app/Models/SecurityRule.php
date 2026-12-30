@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsAudit;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SecurityRule extends Model
 {
-    use HasFactory, HasUuids;
+    use HasFactory, HasUuids, RecordsAudit;
 
     protected $fillable = [
         'organization_id', 'name', 'description', 'type',
@@ -25,7 +27,7 @@ class SecurityRule extends Model
         ];
     }
 
-    public function organization()
+    public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
     }

@@ -10,17 +10,20 @@ export interface AIAssistant {
   id: string;
   organization_id: string;
   name: string;
-  description?: string;
+  description: string | null;
   model: AIModel;
-  capabilities: AICapability[];
-  config: AssistantConfig;
+  provider: 'groq' | 'gemini' | 'custom' | null;
+  has_api_key: boolean;
+  capabilities: AICapability[] | null;
+  config: Partial<AssistantConfig> | null;
   is_active: boolean;
   created_by: string;
   created_at: string;
   updated_at: string;
 }
 
-export type AIModel = 'gpt-4' | 'gpt-3.5-turbo' | 'claude-3' | 'gemini-pro' | 'custom';
+/** Provider model ID. Loaded dynamically from the provider, so it is an open set. */
+export type AIModel = string;
 
 export type AICapability = 
   | 'chat'
@@ -45,8 +48,9 @@ export interface AIConversation {
   assistant_id: string;
   user_id: string;
   title: string;
-  messages: AIMessage[];
-  context?: Record<string, unknown>;
+  /** Only in the answer for a single conversation. */
+  messages?: AIMessage[];
+  context: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
 }
@@ -55,9 +59,9 @@ export interface AIMessage {
   id: string;
   role: 'user' | 'assistant' | 'system' | 'tool';
   content: string;
-  tool_calls?: ToolCall[];
-  tool_results?: ToolResult[];
-  metadata?: Record<string, unknown>;
+  tool_calls: ToolCall[] | null;
+  tool_results: ToolResult[] | null;
+  metadata: Record<string, unknown> | null;
   created_at: string;
 }
 
@@ -79,20 +83,32 @@ export interface AssistantListResponse {
   total: number;
 }
 
+/** The providers that the server can talk to. */
+export type AIProviderId = 'groq' | 'gemini';
+
+export interface ProviderModel {
+  id: string;
+  name: string;
+  context_window: number | null;
+}
+
 export interface CreateAssistantRequest {
   name: string;
   description?: string;
   model: AIModel;
-  capabilities: AICapability[];
+  /** Write-only: the server never returns it. */
   api_key?: string;
-  provider?: 'groq' | 'gemini' | 'custom';
+  provider?: AIProviderId;
   config?: Partial<AssistantConfig>;
 }
 
 export interface UpdateAssistantRequest {
+  model?: AIModel;
+  provider?: AIProviderId;
+  /** Left out: the stored key stays. */
+  api_key?: string;
   name?: string;
   description?: string;
-  capabilities?: AICapability[];
   config?: Partial<AssistantConfig>;
   is_active?: boolean;
 }
@@ -105,7 +121,7 @@ export interface AITool {
   name: string;
   description: string;
   category: ToolCategory;
-  parameters: ToolParameter[];
+  parameters: ToolParameter[] | null;
   return_type: string;
   enabled: boolean;
   created_at: string;
@@ -154,9 +170,9 @@ export interface ToolExecution {
   id: string;
   tool_id: string;
   tool_name: string;
-  arguments: Record<string, unknown>;
-  result?: unknown;
-  error?: string;
+  arguments: Record<string, unknown> | null;
+  result: unknown | null;
+  error: string | null;
   execution_time_ms: number;
   created_at: string;
 }
@@ -167,15 +183,15 @@ export interface AIAnalytics {
   id: string;
   organization_id: string;
   name: string;
-  description?: string;
+  description: string | null;
   type: AnalyticsType;
   data_source: string;
   query: AnalyticsQuery;
-  schedule?: AnalyticsSchedule;
+  schedule: AnalyticsSchedule | null;
   created_by: string;
   created_at: string;
   updated_at: string;
-  last_run_at?: string;
+  last_run_at: string | null;
 }
 
 export type AnalyticsType = 
@@ -195,28 +211,26 @@ export interface AnalyticsQuery {
     relative?: { amount: number; unit: 'days' | 'weeks' | 'months' | 'years' };
     absolute?: { start: string; end: string };
   };
-  parameters?: Record<string, unknown>;
+  time_granularity?: string | null;
 }
 
 export interface AnalyticsSchedule {
   frequency: 'hourly' | 'daily' | 'weekly' | 'monthly';
   enabled: boolean;
-  last_run_at?: string;
-  next_run_at?: string;
 }
 
 export interface AnalyticsResult {
   id: string;
   analytics_id: string;
-  status: 'pending' | 'running' | 'completed' | 'failed';
-  result?: AnalyticsData;
-  error?: string;
+  status: 'completed' | 'failed';
+  result: AnalyticsData | null;
+  error: string | null;
   started_at: string;
-  completed_at?: string;
+  completed_at: string | null;
 }
 
 export interface AnalyticsData {
-  summary: Record<string, unknown>;
+  summary: { text?: string; total_records?: number; assistant?: string; model?: string };
   insights: AnalyticsInsight[];
   visualizations?: VisualizationData[];
   recommendations?: string[];
@@ -256,7 +270,8 @@ export interface UpdateAnalyticsRequest {
   name?: string;
   description?: string;
   query?: AnalyticsQuery;
-  schedule?: AnalyticsSchedule;
+  /** Null takes the schedule away. */
+  schedule?: AnalyticsSchedule | null;
 }
 
 // ─── Anomaly Detection Types ────────────────────────────────────────────────
@@ -265,11 +280,11 @@ export interface AnomalyDetector {
   id: string;
   organization_id: string;
   name: string;
-  description?: string;
+  description: string | null;
   data_source: string;
   metric: string;
   algorithm: AnomalyAlgorithm;
-  config: AnomalyConfig;
+  config: Partial<AnomalyConfig> | null;
   enabled: boolean;
   created_by: string;
   created_at: string;
@@ -301,9 +316,10 @@ export interface Anomaly {
   deviation: number;
   severity: 'low' | 'medium' | 'high' | 'critical';
   status: 'detected' | 'investigating' | 'confirmed' | 'resolved' | 'false_positive';
-  context?: Record<string, unknown>;
+  context: Record<string, unknown> | null;
+  detector?: { id: string; name: string };
   created_at: string;
-  resolved_at?: string;
+  resolved_at: string | null;
 }
 
 export interface AnomalyListResponse {
@@ -350,13 +366,14 @@ export interface Recommendation {
   title: string;
   description: string;
   impact: 'low' | 'medium' | 'high' | 'critical';
+  /** 0 to 1 */
   confidence: number;
   source: string;
-  action_url?: string;
-  metadata?: Record<string, unknown>;
+  action_url: string | null;
+  metadata: Record<string, unknown> | null;
   status: 'new' | 'accepted' | 'rejected' | 'implemented';
   created_at: string;
-  expires_at?: string;
+  expires_at: string | null;
 }
 
 export type RecommendationType = 

@@ -22,13 +22,13 @@ describe('Performance Utilities', () => {
 
   describe('useDebounce', () => {
     it('should debounce value changes', () => {
-      const { result } = renderHook(() => useDebounce('initial', 300));
+      const { result, rerender } = renderHook(({ value }) => useDebounce(value, 300), {
+        initialProps: { value: 'initial' },
+      });
 
       expect(result.current).toBe('initial');
 
-      act(() => {
-        result.current = 'updated';
-      });
+      rerender({ value: 'updated' });
 
       expect(result.current).toBe('initial');
 
@@ -42,13 +42,13 @@ describe('Performance Utilities', () => {
 
   describe('useThrottle', () => {
     it('should throttle value changes', () => {
-      const { result } = renderHook(() => useThrottle('initial', 1000));
+      const { result, rerender } = renderHook(({ value }) => useThrottle(value, 1000), {
+        initialProps: { value: 'initial' },
+      });
 
       expect(result.current).toBe('initial');
 
-      act(() => {
-        result.current = 'updated1';
-      });
+      rerender({ value: 'updated1' });
 
       act(() => {
         vi.advanceTimersByTime(500);

@@ -3,13 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\Account;
-use App\Models\Organization;
 use App\Models\Transaction;
 use App\Models\TransactionCategory;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -20,17 +17,7 @@ class TransactionTest extends TestCase
     /** @return array{0: User, 1: Account} */
     private function tenant(string $name, string $balance = '100.00'): array
     {
-        $organization = Organization::create([
-            'name' => $name,
-            'slug' => Str::slug($name) . '-' . Str::lower(Str::random(6)),
-        ]);
-
-        $user = User::create([
-            'name' => 'User ' . $name,
-            'email' => Str::lower(Str::random(8)) . '@example.test',
-            'password' => Hash::make('Password123'),
-            'organization_id' => $organization->id,
-        ]);
+        $user = $this->createUser($organization = $this->createOrganization($name));
 
         $account = Account::create([
             'organization_id' => $organization->id,
@@ -205,14 +192,19 @@ class TransactionTest extends TestCase
         $this->assertSame('100.00', $account->refresh()->balance);
     }
 
-    public function test_per_page_is_limited(): void
+    public function test_the_page_is_limited(): void
     {
-        [$user] = $this->tenant('Alpha');
+        [$user, $account] = $this->tenant('Alpha');
         Sanctum::actingAs($user);
 
-        $this->getJson('/api/v1/transactions?per_page=1000')
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('per_page');
+        foreach (range(1, 3) as $i) {
+            $this->postJson('/api/v1/transactions', $this->payload($account))->assertCreated();
+        }
+
+        $this->getJson('/api/v1/transactions?limit=2')
+            ->assertOk()
+            ->assertJsonCount(2, 'data.transactions')
+            ->assertJsonPath('data.total', 3);
     }
 
     public function test_summary_is_grouped_by_currency_and_ignores_reversed_entries(): void
@@ -226,9 +218,9 @@ class TransactionTest extends TestCase
 
         $this->getJson('/api/v1/transactions')
             ->assertOk()
-            ->assertJsonPath('meta.summary.USD.total_income', '50.00')
-            ->assertJsonPath('meta.summary.USD.total_expense', '0.00')
-            ->assertJsonPath('meta.summary.USD.net_amount', '50.00');
+            ->assertJsonPath('data.summary', [
+                ['currency' => 'USD', 'total_income' => '50.00', 'total_expense' => '0.00', 'net_amount' => '50.00'],
+            ]);
     }
 
     public function test_an_audit_record_is_written(): void

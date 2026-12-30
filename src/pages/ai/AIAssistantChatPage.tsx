@@ -4,49 +4,49 @@
  * Chat interface for AI assistants.
  */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Send, Bot, User } from 'lucide-react';
 import { useAI } from '../../app/providers/AIProvider';
-import { Button, Input } from '../../shared/components/ui';
+import { useAuth } from '../../app/providers/AuthProvider';
+import { Button, ErrorAlert } from '../../shared/components/ui';
+import { useAction } from '../../shared/hooks/useAction';
+import { useListFilters } from '../../shared/hooks/useListFilters';
 import type { AIMessage } from '../../core/types/ai';
 
 export function AIAssistantChatPage() {
-  const { assistants, loadAssistants, sendMessage } = useAI();
-  const [selectedAssistantId, setSelectedAssistantId] = useState<string>('');
+  const { assistants, sendMessage } = useAI();
+  const { can } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedAssistantId = searchParams.get('assistant') ?? '';
+  const action = useAction();
   const [conversationId, setConversationId] = useState<string | undefined>();
   const [messages, setMessages] = useState<AIMessage[]>([]);
   const [inputMessage, setInputMessage] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
 
-  useEffect(() => {
-    loadAssistants();
-  }, [loadAssistants]);
+  useListFilters(assistants.load, { is_active: true });
 
   const handleSendMessage = async () => {
-    if (!inputMessage.trim() || !selectedAssistantId) return;
+    if (!inputMessage.trim() || !selectedAssistantId || action.isRunning) return;
 
     const userMessage: AIMessage = {
       id: Date.now().toString(),
       role: 'user',
       content: inputMessage,
+      tool_calls: null,
+      tool_results: null,
+      metadata: null,
       created_at: new Date().toISOString(),
     };
 
     setMessages(prev => [...prev, userMessage]);
     setInputMessage('');
-    setIsLoading(true);
 
-    try {
+    await action.run(async () => {
       const response = await sendMessage(selectedAssistantId, inputMessage, conversationId);
       setMessages(prev => [...prev, response.message]);
-      if (!conversationId) {
-        setConversationId(response.conversation_id);
-      }
-    } catch (error) {
-      console.error('Failed to send message:', error);
-    } finally {
-      setIsLoading(false);
-    }
+      setConversationId(response.conversation_id);
+    });
   };
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
@@ -56,7 +56,7 @@ export function AIAssistantChatPage() {
     }
   };
 
-  const selectedAssistant = assistants.find(a => a.id === selectedAssistantId);
+  const selectedAssistant = assistants.items.find(a => a.id === selectedAssistantId);
 
   return (
     <div className="flex flex-col h-[calc(100vh-12rem)]">
@@ -67,16 +67,18 @@ export function AIAssistantChatPage() {
         </div>
         <div>
           <select
+            aria-label="Assistant"
             value={selectedAssistantId}
             onChange={(e) => {
-              setSelectedAssistantId(e.target.value);
+              setSearchParams(e.target.value ? { assistant: e.target.value } : {});
+              action.clear();
               setMessages([]);
               setConversationId(undefined);
             }}
             className="px-3 py-2 bg-surface-2 border border-border-subtle rounded-lg text-text-primary focus:outline-none focus:border-accent-500"
           >
             <option value="">Select assistant</option>
-            {assistants.filter(a => a.is_active).map(assistant => (
+            {assistants.items.map(assistant => (
               <option key={assistant.id} value={assistant.id}>
                 {assistant.name} ({assistant.model})
               </option>
@@ -85,11 +87,22 @@ export function AIAssistantChatPage() {
         </div>
       </div>
 
+      <ErrorAlert message={assistants.error} onRetry={assistants.reload} />
+
       {!selectedAssistantId ? (
         <div className="flex-1 flex items-center justify-center bg-surface-1 border border-border-subtle rounded-lg">
           <div className="text-center">
             <Bot className="w-16 h-16 text-text-muted mx-auto mb-4" />
-            <p className="text-text-muted">Select an assistant to start chatting</p>
+            {assistants.total > 0 || assistants.isLoading || assistants.error ? (
+              <p className="text-text-muted">Select an assistant to start chatting</p>
+            ) : (
+              <p className="text-text-muted">
+                AI is not available yet: no active assistant.{' '}
+                {can('ai.manage')
+                  ? <Link to="/ai/assistants" className="text-accent-500 hover:underline">Set one up with a provider key</Link>
+                  : 'Ask an administrator of your organization to set one up.'}
+              </p>
+            )}
           </div>
         </div>
       ) : (
@@ -134,7 +147,7 @@ export function AIAssistantChatPage() {
                     )}
                   </div>
                 ))}
-                {isLoading && (
+                {action.isRunning && (
                   <div className="flex gap-3">
                     <div className="w-8 h-8 bg-purple-500/10 rounded-lg flex items-center justify-center flex-shrink-0">
                       <Bot className="w-4 h-4 text-purple-500" />
@@ -152,6 +165,8 @@ export function AIAssistantChatPage() {
             )}
           </div>
 
+          <ErrorAlert message={action.error} onDismiss={action.clear} />
+
           {/* Input */}
           <div className="flex gap-2">
             <textarea
@@ -164,7 +179,7 @@ export function AIAssistantChatPage() {
             />
             <Button
               onClick={handleSendMessage}
-              disabled={!inputMessage.trim() || isLoading}
+              disabled={!inputMessage.trim() || action.isRunning}
               icon={<Send className="w-4 h-4" />}
             >
               Send

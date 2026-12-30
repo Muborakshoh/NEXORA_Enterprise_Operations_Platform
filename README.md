@@ -1,507 +1,210 @@
-# NEXORA - Enterprise Operations & Intelligence Platform
+# NEXORA
 
-**Полнофункциональная enterprise платформа для управления бизнесом, инфраструктурой и безопасностью.**
+Платформа для управления компанией: клиенты, финансы, склад, инфраструктура, аналитика, ИИ и безопасность. Несколько организаций работают в одной установке и не видят данных друг друга.
 
-![NEXORA](https://img.shields.io/badge/version-1.0.0-blue)
-![PHP](https://img.shields.io/badge/PHP-8.4+-purple)
-![React](https://img.shields.io/badge/React-18-blue)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue)
-![Laravel](https://img.shields.io/badge/Laravel-11-red)
-![License](https://img.shields.io/badge/license-MIT-green)
+| | |
+|---|---|
+| Интерфейс | React 18, TypeScript, Vite, Tailwind CSS |
+| Сервер | PHP 8.4, Laravel 12, Sanctum |
+| Данные | PostgreSQL 16, Redis 8, RabbitMQ 3.13 |
 
-## 🎯 Обзор
+## Документация
 
-NEXORA объединяет все аспекты управления enterprise операцией в единую платформу:
+- [Архитектура](ARCHITECTURE.md): из чего состоит система и как проходит запрос.
+- [Сервер и справочник API](backend/README.md): все эндпоинты, настройки, команды.
+- [Аутентификация и права](AUTHENTICATION_GUIDE.md): вход, сессии, роли, известные риски.
 
-- **Business** - CRM, Finance, Inventory
-- **Infrastructure** - Servers, Docker, Monitoring
-- **Security** - Events, Audit, Sessions
-- **Analytics** - Dashboards, Reports
-- **AI** - Assistant, Anomaly Detection, Recommendations
+## Быстрый старт
 
-## 🏗️ Архитектура
-
-```
-┌─────────────────────────────────────────────────────────┐
-│                    Frontend (React)                      │
-│              TypeScript + Tailwind CSS                   │
-│         Vite + React Router + Context API                │
-└─────────────────────────────────────────────────────────┘
-                           ↓
-                    REST API (JSON)
-                           ↓
-┌─────────────────────────────────────────────────────────┐
-│                  Backend (Laravel)                       │
-│              PHP 8.4+ / Laravel 11                       │
-│         Sanctum + PostgreSQL + Redis                     │
-└─────────────────────────────────────────────────────────┘
-                           ↓
-        ┌──────────────────┼──────────────────┐
-        ↓                  ↓                  ↓
-   PostgreSQL          Redis            RabbitMQ
-   (Database)         (Cache)          (Queue)
-```
-
-## 🚀 Быстрый старт
-
-### Требования
-
-- Docker & Docker Compose
-- Node.js 18+ (для локальной разработки)
-- PHP 8.4+ (для локальной разработки)
-
-### 1. Клонирование репозитория
+Нужен Docker с Compose v2.
 
 ```bash
-git clone <repository-url>
-cd nexora
+git clone https://github.com/Muborakshoh/NEXORA_Enterprise_Operations_Platform.git
 ```
 
-### 2. Настройка окружения
+```bash
+cd NEXORA_Enterprise_Operations_Platform
+```
 
 ```bash
-# Backend
-cp backend/.env.example backend/.env
-cd backend
-php artisan key:generate
-cd ..
-
-# Frontend (опционально для локальной разработки)
 cp .env.example .env
 ```
 
-### 3. Запуск через Docker
+Задайте в `.env` свои `DB_PASSWORD` и `RABBITMQ_PASSWORD`. На Linux укажите в `HOST_UID` и `HOST_GID` вывод `id -u` и `id -g`.
 
 ```bash
-# Запустить все сервисы
-docker-compose up -d
-
-# Проверить статус
-docker-compose ps
+docker compose up -d --build
 ```
 
-### 4. Инициализация базы данных
+Сервис `setup` ставит зависимости, создаёт `backend/.env` с ключом приложения, выполняет миграции и завершается с кодом 0. Остальные сервисы должны стать `healthy`:
 
 ```bash
-# Выполнить миграции
-docker-compose exec app php artisan migrate
-
-# Запустить сидеры (опционально)
-docker-compose exec app php artisan db:seed
+docker compose ps -a
 ```
 
-### 5. Доступ к приложению
+| Адрес | Что там |
+|---|---|
+| http://localhost:3000 | интерфейс |
+| http://localhost:8000/api/v1 | API |
+| http://localhost:15672 | RabbitMQ, логин `nexora`, пароль из `.env` |
 
-- **Frontend**: http://localhost:5173
-- **Backend API**: http://localhost:8000/api/v1
-- **RabbitMQ Management**: http://localhost:15672 (guest/guest)
+Готовых учётных записей нет. Откройте http://localhost:3000/register: регистрация создаёт новую организацию и делает вас её владельцем. Коллег добавляйте через Organization → Invitations: письма платформа не отправляет, ссылку передаёте вы.
 
-## 📦 Структура проекта
+## Что умеет
+
+| Раздел | Возможности |
+|---|---|
+| CRM | клиенты, лиды и их превращение в сделки, сделки по стадиям |
+| Финансы | счета, операции со сторнированием, инвойсы, оплаты и возвраты |
+| Склад | товары, склады, поставщики, остатки, движения и перемещения |
+| Инфраструктура | реестр серверов и сервисов, оповещения при смене статуса |
+| Аналитика | дашборды, отчёты по расписанию, агрегации, выгрузка в CSV, Excel, PDF, JSON, XML |
+| ИИ | ассистенты, анализ данных, поиск аномалий, рекомендации |
+| Безопасность | события, подозрительная активность, журнал аудита, сессии |
+| Организация | участники, приглашения, четыре роли |
+
+Для ИИ нужен ключ Groq или Google Gemini, его добавляет администратор в AI → Assistants. Без ключа раздел отвечает ошибкой, ответы не имитируются. Аномалии считаются статистически, без провайдера.
+
+### Чего пока нет
+
+- **Почты:** подтверждения email, сброса пароля и писем с приглашениями.
+- **Двухфакторной аутентификации.**
+- **Сбора метрик с серверов:** статус серверов и сервисов меняют люди или внешняя система через API.
+- **Обновлений в реальном времени:** WebSocket нет, страницы запрашивают данные сами.
+- **Исполнения правил безопасности:** API их хранит, но не применяет.
+
+## Структура
 
 ```
-nexora/
-├── backend/                    # Laravel Backend
-│   ├── app/
-│   │   ├── Http/
-│   │   │   └── Controllers/
-│   │   │       └── Api/V1/    # API Controllers
-│   │   └── Models/            # Eloquent Models
-│   ├── config/                # Configuration files
-│   ├── database/
-│   │   └── migrations/        # Database migrations
-│   ├── routes/
-│   │   └── api.php           # API routes
-│   ├── docker/               # Docker configs
-│   ├── Dockerfile
-│   └── README.md
-│
-├── src/                       # React Frontend
-│   ├── app/
-│   │   └── providers/        # Context providers
-│   ├── core/
-│   │   ├── api/             # API clients
-│   │   ├── types/           # TypeScript types
-│   │   └── utils/           # Utilities
-│   ├── pages/               # Page components
-│   ├── shared/              # Shared components
-│   └── layouts/             # Layout components
-│
-├── docker-compose.yml        # Docker orchestration
-├── README.md                 # This file
-└── docs/                     # Documentation
+src/                  интерфейс
+backend/              сервер, API, миграции
+docker/nginx/         настройки nginx
+tests/                тесты интерфейса
+backend/tests/        тесты API
+e2e/                  браузерные тесты
+scripts/              проверка всего стека
+.github/workflows/    проверки на GitHub
+docs/archive/         старые заметки, не описывают текущее состояние
 ```
 
-## 🎨 Модули
+## Разработка
 
-### 1. Identity & Organization
+Исходники подключены к контейнерам, изменения видны сразу. После смены `package-lock.json` перезапустите `frontend`, после смены `composer.lock` или добавления миграции повторите `docker compose up -d`.
 
-- ✅ Регистрация и аутентификация
-- ✅ Управление организациями
-- ✅ Multi-tenancy
-- ✅ Роли и разрешения
+| Команда | Что делает |
+|---|---|
+| `npm run typecheck` | проверка типов |
+| `npm run lint` | ESLint |
+| `npm run build` | боевая сборка в `dist/` |
+| `docker compose exec app composer stan` | статический анализ PHP |
+| `docker compose exec app php artisan migrate:status` | состояние миграций |
+| `docker compose logs -f app` | журнал сервиса |
+| `docker compose down` | остановить, данные сохранятся |
 
-### 2. CRM
-
-- ✅ Управление клиентами
-- ✅ Лиды и сделки
-- ✅ Pipeline
-- ✅ Timeline
-
-### 3. Finance
-
-- ✅ Финансовые счета
-- ✅ Транзакции
-- ✅ Инвойсы
-- ✅ Платежи
-
-### 4. Inventory
-
-- ✅ Продукты
-- ✅ Склады
-- ✅ Поставщики
-- ✅ Остатки и движения
-
-### 5. Infrastructure
-
-- ✅ Серверы
-- ✅ Сервисы
-- ✅ Docker контейнеры
-- ✅ Мониторинг и алерты
-
-### 6. Security
-
-- ✅ События безопасности
-- ✅ Аудит логи
-- ✅ Сессии пользователей
-- ✅ Подозрительная активность
-
-### 7. Analytics
-
-- ✅ Дашборды
-- ✅ Отчеты
-- ✅ Экспорт данных
-- ✅ Агрегации
-
-### 8. AI
-
-- ✅ AI Assistant
-- ✅ Инструменты
-- ✅ AI Analytics
-- ✅ Обнаружение аномалий
-- ✅ Рекомендации
-
-## 🔐 Аутентификация
-
-### Регистрация
+Для команд `npm` нужны Node 22.22.2+ или 24.15+ и `npm ci`. Интерфейс можно запустить и без контейнера, он займёт тот же порт 3000:
 
 ```bash
-curl -X POST http://localhost:8000/api/v1/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "John Doe",
-    "email": "john@example.com",
-    "password": "password123",
-    "password_confirmation": "password123",
-    "organization_name": "Acme Corp"
-  }'
+docker compose stop frontend
 ```
 
-### Вход
-
 ```bash
-curl -X POST http://localhost:8000/api/v1/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{
-    "email": "john@example.com",
-    "password": "password123"
-  }'
-```
-
-### Использование токена
-
-```bash
-curl -X GET http://localhost:8000/api/v1/customers \
-  -H "Authorization: Bearer YOUR_TOKEN"
-```
-
-## 📚 API Документация
-
-### Основные endpoints
-
-#### CRM
-- `GET /api/v1/customers` - Список клиентов
-- `POST /api/v1/customers` - Создать клиента
-- `GET /api/v1/customers/{id}` - Получить клиента
-- `PUT /api/v1/customers/{id}` - Обновить клиента
-- `DELETE /api/v1/customers/{id}` - Удалить клиента
-
-#### Finance
-- `GET /api/v1/transactions` - Список транзакций
-- `POST /api/v1/transactions` - Создать транзакцию
-- `GET /api/v1/transactions/{id}` - Получить транзакцию
-
-#### Inventory
-- `GET /api/v1/products` - Список продуктов
-- `POST /api/v1/products` - Создать продукт
-- `GET /api/v1/products/{id}` - Получить продукт
-
-#### Infrastructure
-- `GET /api/v1/servers` - Список серверов
-- `POST /api/v1/servers` - Создать сервер
-- `GET /api/v1/servers/{id}` - Получить сервер
-
-#### Security
-- `GET /api/v1/security/events` - Список событий безопасности
-- `POST /api/v1/security/events/{id}/acknowledge` - Подтвердить событие
-- `POST /api/v1/security/events/{id}/resolve` - Закрыть событие
-
-Полная документация API доступна в `backend/README.md`
-
-## 🛠️ Разработка
-
-### Frontend
-
-```bash
-# Установить зависимости
-npm install
-
-# Запустить dev server
 npm run dev
+```
 
-# Собрать для production
-npm run build
+## Тестирование
 
-# Запустить тесты
+| Уровень | Где | Что настоящее | Что подменено |
+|---|---|---|---|
+| Интерфейс | `tests/` | приложение целиком, маршруты и формы | сервер (`fetch`). Запрос к адресу, которого нет в `backend/routes/api.php`, проваливает тест |
+| API | `backend/tests/Feature/` | Laravel и PostgreSQL | ответы ИИ-провайдеров; очередь выполняется сразу, кэш в памяти |
+| Весь стек | `e2e/`, `scripts/test-stack.sh` | всё: nginx, PHP, PostgreSQL, Redis, RabbitMQ, воркер, браузер | ничего; ключа ИИ-провайдера нет, поэтому ответы ИИ здесь не проверяются |
+
+### Интерфейс
+
+```bash
 npm test
 ```
 
-### Backend
+С покрытием: `npm run test:coverage`, с перезапуском при изменениях: `npm run test:watch`.
+
+### API
+
+Тесты работают только с отдельной базой `nexora_test`, с любой другой не запустятся.
 
 ```bash
-# Установить зависимости
-cd backend
-composer install
-
-# Запустить миграции
-php artisan migrate
-
-# Запустить dev server
-php artisan serve
-
-# Запустить тесты
-php artisan test
+docker compose exec app php artisan test
 ```
 
-### Docker
+Один класс: `docker compose exec app php artisan test --filter FinanceTest`.
+
+### Весь стек
+
+Нужны Docker и браузер Playwright (один раз: `npx playwright install chromium`).
 
 ```bash
-# Запустить все сервисы
-docker-compose up -d
-
-# Остановить все сервисы
-docker-compose down
-
-# Просмотр логов
-docker-compose logs -f app
-
-# Выполнить команду в контейнере
-docker-compose exec app php artisan migrate
+npm run test:e2e
 ```
 
-## 🧪 Тестирование
+Скрипт поднимает отдельную копию `docker-compose.prod.yml` с одноразовыми секретами на порту 18080, проверяет контейнеры, проходит основные сценарии в браузере, восстанавливает базу из копии, перезапускает PostgreSQL, Redis и RabbitMQ и всё за собой удаляет. Рабочие данные не затрагиваются. Переменные: `E2E_PORT`, `SKIP_BUILD=1`, `EXTRA_COMPOSE_FILE`.
 
-### Frontend
+### Проверки на GitHub
+
+Запускаются для каждого pull request и для `main`.
+
+| Проверка | Что делает |
+|---|---|
+| `CI` / Frontend | `npm ci`, типы, ESLint, тесты и сборка на Node 22 и 24 |
+| `CI` / Backend | `composer validate`, синтаксис PHP, статический анализ (`composer stan`), тесты на PHP 8.4 и PostgreSQL 16 |
+| `CI` / Docker images | собирает боевые образы и выполняет `npm run test:e2e` |
+| `Security` | `npm audit`, `composer audit` и поиск секретов в истории Git; ещё и каждый понедельник |
+
+Секреты репозитория проверкам не нужны. Автоматического развёртывания и публикации образов нет.
+
+Тест `tests/docs.test.ts` сверяет эту документацию с кодом: ссылки, команды `npm`, `composer` и `docker compose`, эндпоинты. Новый маршрут без строки в справочнике API его не пройдёт.
+
+## Развёртывание
 
 ```bash
-# Запустить все тесты
-npm test
-
-# Запустить с покрытием
-npm run test:coverage
-
-# Запустить в watch mode
-npm run test:watch
+cp .env.production.example .env.production
 ```
 
-### Backend
+Заполните все пустые значения, команды для генерации указаны в файле. Затем:
 
 ```bash
-# Запустить все тесты
-docker-compose exec app php artisan test
-
-# Запустить с покрытием
-docker-compose exec app php artisan test --coverage
-
-# Запустить конкретный тест
-docker-compose exec app php artisan test --filter CustomerControllerTest
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
 ```
 
-## 📊 Мониторинг
+- Наружу открыт только HTTP на `127.0.0.1:8080` (`HTTP_BIND`). HTTPS обеспечивает прокси перед ним, его адрес должен входить в `TRUSTED_PROXIES`.
+- Миграции выполняет сервис `migrate` до старта приложения.
+- Регистрация открыта всем, кто видит адрес. Если это не нужно, закройте `/api/v1/auth/register` на прокси после создания своей организации.
+- Обновление: получите новый код и повторите ту же команду.
 
-### Логи
+Проверка работы:
 
 ```bash
-# Frontend логи
-npm run dev
-
-# Backend логи
-docker-compose logs -f app
-
-# Nginx логи
-docker-compose logs -f nginx
-
-# Database логи
-docker-compose logs -f postgres
+curl -f http://127.0.0.1:8080/up
 ```
 
-### Health Checks
+### Резервные копии
+
+Автоматических копий нет, настройте их сами. База:
 
 ```bash
-# Проверить backend
-curl http://localhost:8000/api/health
-
-# Проверить database
-docker-compose exec postgres pg_isready
-
-# Проверить Redis
-docker-compose exec redis redis-cli ping
+docker compose -f docker-compose.prod.yml --env-file .env.production exec -T postgres pg_dump -U nexora -Fc nexora > nexora.dump
 ```
 
-## 🚀 Production Deployment
-
-### 1. Настройка окружения
-
-```env
-# Backend .env
-APP_ENV=production
-APP_DEBUG=false
-APP_URL=https://api.nexora.io
-
-# Database
-DB_PASSWORD=strong_password_here
-
-# Redis
-REDIS_PASSWORD=strong_password_here
-
-# RabbitMQ
-RABBITMQ_PASSWORD=strong_password_here
-```
-
-### 2. Оптимизация
+Восстановление заменяет текущие данные:
 
 ```bash
-# Backend оптимизация
-docker-compose exec app php artisan config:cache
-docker-compose exec app php artisan route:cache
-docker-compose exec app php artisan view:cache
-
-# Frontend сборка
-npm run build
+docker compose -f docker-compose.prod.yml --env-file .env.production exec -T postgres pg_restore -U nexora -d nexora --clean --if-exists --single-transaction < nexora.dump
 ```
 
-### 3. Безопасность
+Отдельно храните `APP_KEY`: без него не расшифровать ключи провайдеров ИИ. Том `app-storage` содержит только готовые отчёты и выгрузки, их можно создать заново.
 
-- ✅ Включить HTTPS
-- ✅ Настроить firewall
-- ✅ Обновить все пароли
-- ✅ Включить rate limiting
-- ✅ Настроить CORS
-- ✅ Включить backup
+## Участие
 
-### 4. Мониторинг
+Правила для разработчиков и ИИ-агентов: [AGENTS.md](AGENTS.md). Каждый pull request проходит проверки из раздела «Тестирование».
 
-- Настроить health checks
-- Настроить алерты
-- Настроить backup базы данных
-- Настроить логирование
+## Лицензия
 
-## 📖 Документация
-
-- [Backend Documentation](backend/README.md)
-- [Frontend Documentation](src/README.md)
-- [API Documentation](docs/API.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Deployment Guide](docs/DEPLOYMENT.md)
-
-## 🔒 Безопасность
-
-- ✅ Password hashing (bcrypt)
-- ✅ API authentication (Sanctum)
-- ✅ CORS configuration
-- ✅ Rate limiting
-- ✅ Input validation
-- ✅ SQL injection protection (Eloquent)
-- ✅ XSS protection (Blade)
-- ✅ CSRF protection
-
-## 📈 Performance
-
-### Frontend
-- Bundle size: ~350KB (gzipped: ~95KB)
-- Initial load: < 500ms
-- Time to interactive: < 1s
-
-### Backend
-- API response time: < 200ms
-- Database queries: Optimized with indexes
-- Caching: Redis for frequently accessed data
-
-## 🤝 Вклад в проект
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-## 📄 Лицензия
-
-MIT License - см. файл [LICENSE](LICENSE) для деталей
-
-## 👥 Команда
-
-- **Backend Development** - PHP/Laravel
-- **Frontend Development** - React/TypeScript
-- **Database Architecture** - PostgreSQL
-- **Security Implementation** - Authentication & Authorization
-- **DevOps** - Docker & Deployment
-
-## 📞 Поддержка
-
-- **Email**: support@nexora.io
-- **Documentation**: https://docs.nexora.io
-- **Issues**: https://github.com/your-org/nexora/issues
-
-## 🎯 Roadmap
-
-### Phase 14: Advanced Features
-- Real-time collaboration
-- Advanced analytics dashboards
-- Mobile app development
-- API gateway implementation
-- Microservices architecture
-
-### Phase 15: Enterprise Features
-- Multi-region deployment
-- Advanced RBAC
-- Compliance reporting
-- Advanced audit trails
-- Enterprise SSO integration
-
-## 🌟 Особенности
-
-- ✅ **Modular Architecture** - Чистая архитектура с разделением на модули
-- ✅ **Type Safety** - Full TypeScript coverage
-- ✅ **API First** - RESTful API design
-- ✅ **Multi-tenancy** - Поддержка нескольких организаций
-- ✅ **Real-time** - WebSocket support (готово к внедрению)
-- ✅ **Scalable** - Designed for scale
-- ✅ **Secure** - Enterprise-grade security
-- ✅ **Testable** - Comprehensive test coverage
-- ✅ **Documented** - Full documentation
-
----
-
-**NEXORA** - Enterprise Operations & Intelligence Platform
-
-Сделано с ❤️ для enterprise операций
+[MIT](LICENSE)

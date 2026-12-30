@@ -5,6 +5,7 @@
  */
 
 import { apiClient } from './client';
+import type { PageParams } from '../types/common';
 import type {
   AIAssistant,
   AssistantListResponse,
@@ -37,7 +38,12 @@ import type {
   RecommendationListResponse,
   RecommendationFilters,
   AIStats,
+  AIProviderId,
+  ProviderModel,
 } from '../types/ai';
+
+/** The server itself waits up to 25 s for the provider. */
+const PROVIDER_TIMEOUT = 45_000;
 
 /**
  * AI Assistants API
@@ -46,8 +52,8 @@ export const assistantsApi = {
   /**
    * List assistants with filters
    */
-  list: (filters?: AssistantFilters) =>
-    apiClient.get<AssistantListResponse>('/ai/assistants', { params: filters as any }),
+  list: (filters?: AssistantFilters & PageParams) =>
+    apiClient.get<AssistantListResponse>('/ai/assistants', { params: filters }),
 
   /**
    * Get assistant by ID
@@ -74,12 +80,19 @@ export const assistantsApi = {
     apiClient.delete<void>(`/ai/assistants/${assistantId}`),
 
   /**
+   * Check a key with the provider and list the models it can use
+   */
+  models: (provider: AIProviderId, apiKey: string) =>
+    apiClient.post<{ models: ProviderModel[] }>('/ai/provider-models', { provider, api_key: apiKey }, { timeout: PROVIDER_TIMEOUT }),
+
+  /**
    * Send message to assistant
    */
   sendMessage: (assistantId: string, message: string, conversationId?: string) =>
     apiClient.post<{ message: AIMessage; conversation_id: string }>(
       `/ai/assistants/${assistantId}/chat`,
-      { message, conversation_id: conversationId }
+      { message, conversation_id: conversationId },
+      { timeout: PROVIDER_TIMEOUT }
     ),
 
   /**
@@ -92,7 +105,7 @@ export const assistantsApi = {
    * List conversations
    */
   listConversations: (assistantId?: string) =>
-    apiClient.get<{ conversations: AIConversation[] }>('/ai/conversations', {
+    apiClient.get<{ conversations: AIConversation[]; total: number }>('/ai/conversations', {
       params: { assistant_id: assistantId }
     }),
 };
@@ -104,8 +117,8 @@ export const toolsApi = {
   /**
    * List tools with filters
    */
-  list: (filters?: ToolFilters) =>
-    apiClient.get<ToolListResponse>('/ai/tools', { params: filters as any }),
+  list: (filters?: ToolFilters & PageParams) =>
+    apiClient.get<ToolListResponse>('/ai/tools', { params: filters }),
 
   /**
    * Get tool by ID
@@ -141,7 +154,7 @@ export const toolsApi = {
    * Get tool execution history
    */
   getExecutions: (toolId?: string, limit?: number) =>
-    apiClient.get<{ executions: ToolExecution[] }>('/ai/tools/executions', {
+    apiClient.get<{ executions: ToolExecution[]; total: number }>('/ai/tools/executions', {
       params: { tool_id: toolId, limit }
     }),
 };
@@ -153,8 +166,8 @@ export const aiAnalyticsApi = {
   /**
    * List analytics with filters
    */
-  list: (filters?: AnalyticsFilters) =>
-    apiClient.get<AnalyticsListResponse>('/ai/analytics', { params: filters as any }),
+  list: (filters?: AnalyticsFilters & PageParams) =>
+    apiClient.get<AnalyticsListResponse>('/ai/analytics', { params: filters }),
 
   /**
    * Get analytics by ID
@@ -184,13 +197,13 @@ export const aiAnalyticsApi = {
    * Run analytics
    */
   run: (analyticsId: string) =>
-    apiClient.post<AnalyticsResult>(`/ai/analytics/${analyticsId}/run`),
+    apiClient.post<AnalyticsResult>(`/ai/analytics/${analyticsId}/run`, undefined, { timeout: PROVIDER_TIMEOUT }),
 
   /**
    * Get analytics results
    */
   getResults: (analyticsId: string, limit?: number) =>
-    apiClient.get<{ results: AnalyticsResult[] }>(`/ai/analytics/${analyticsId}/results`, {
+    apiClient.get<{ results: AnalyticsResult[]; total: number }>(`/ai/analytics/${analyticsId}/results`, {
       params: { limit }
     }),
 
@@ -208,8 +221,8 @@ export const anomalyApi = {
   /**
    * List anomaly detectors with filters
    */
-  listDetectors: (filters?: AnomalyDetectorFilters) =>
-    apiClient.get<AnomalyDetectorListResponse>('/ai/anomaly/detectors', { params: filters as any }),
+  listDetectors: (filters?: AnomalyDetectorFilters & PageParams) =>
+    apiClient.get<AnomalyDetectorListResponse>('/ai/anomaly/detectors', { params: filters }),
 
   /**
    * Get detector by ID
@@ -242,10 +255,16 @@ export const anomalyApi = {
     apiClient.post<AnomalyDetector>(`/ai/anomaly/detectors/${detectorId}/toggle`, { enabled }),
 
   /**
+   * Check the finished days now
+   */
+  runDetector: (detectorId: string) =>
+    apiClient.post<{ days_checked: number; anomalies_found: number }>(`/ai/anomaly/detectors/${detectorId}/run`),
+
+  /**
    * List anomalies with filters
    */
-  listAnomalies: (filters?: AnomalyFilters) =>
-    apiClient.get<AnomalyListResponse>('/ai/anomaly/anomalies', { params: filters as any }),
+  listAnomalies: (filters?: AnomalyFilters & PageParams) =>
+    apiClient.get<AnomalyListResponse>('/ai/anomaly/anomalies', { params: filters }),
 
   /**
    * Get anomaly by ID
@@ -256,7 +275,7 @@ export const anomalyApi = {
   /**
    * Update anomaly status
    */
-  updateAnomalyStatus: (anomalyId: string, status: string) =>
+  updateAnomalyStatus: (anomalyId: string, status: Anomaly['status']) =>
     apiClient.post<Anomaly>(`/ai/anomaly/anomalies/${anomalyId}/status`, { status }),
 
   /**
@@ -273,8 +292,8 @@ export const recommendationsApi = {
   /**
    * List recommendations with filters
    */
-  list: (filters?: RecommendationFilters) =>
-    apiClient.get<RecommendationListResponse>('/ai/recommendations', { params: filters as any }),
+  list: (filters?: RecommendationFilters & PageParams) =>
+    apiClient.get<RecommendationListResponse>('/ai/recommendations', { params: filters }),
 
   /**
    * Get recommendation by ID
@@ -304,7 +323,7 @@ export const recommendationsApi = {
    * Refresh recommendations
    */
   refresh: () =>
-    apiClient.post<RecommendationListResponse>('/ai/recommendations/refresh'),
+    apiClient.post<RecommendationListResponse>('/ai/recommendations/refresh', undefined, { timeout: PROVIDER_TIMEOUT }),
 };
 
 /**

@@ -2,129 +2,36 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Http\Controllers\Controller;
 use App\Models\Customer;
-use Illuminate\Http\JsonResponse;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
-class CustomerController extends Controller
+class CustomerController extends ResourceController
 {
-    /**
-     * Display a listing of customers
-     */
-    public function index(Request $request): JsonResponse
+    protected string $model = Customer::class;
+    protected string $key = 'customers';
+    protected array $search = ['name', 'email', 'company'];
+    protected array $filters = ['status', 'assigned_to'];
+    protected array $with = ['assignedUser:id,name,email', 'createdBy:id,name,email'];
+
+    protected function rules(Request $request, ?Model $item): array
     {
-        $query = Customer::where('organization_id', $request->user()->organization_id)
-            ->with(['assignedUser', 'createdBy']);
-
-        // Apply filters
-        if ($request->has('status')) {
-            $query->where('status', $request->status);
-        }
-
-        if ($request->has('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'ilike', "%{$search}%")
-                    ->orWhere('email', 'ilike', "%{$search}%")
-                    ->orWhere('company', 'ilike', "%{$search}%");
-            });
-        }
-
-        $customers = $query->orderBy('created_at', 'desc')
-            ->paginate(min(max((int) $request->get('per_page', 20), 1), 100));
-
-        return response()->json([
-            'success' => true,
-            'data' => $customers,
-        ]);
-    }
-
-    /**
-     * Store a newly created customer
-     */
-    public function store(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
+        return [
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255',
             'phone' => 'nullable|string|max:50',
             'company' => 'nullable|string|max:255',
             'position' => 'nullable|string|max:255',
-            'status' => 'nullable|string|in:active,inactive,prospect,churned',
+            'status' => 'sometimes|required|string|in:active,inactive,prospect,churned',
             'tags' => 'nullable|array',
+            'tags.*' => 'string|max:50',
             'metadata' => 'nullable|array',
-            'assigned_to' => ['nullable', 'uuid', Rule::exists('users', 'id')->where('organization_id', $request->user()->organization_id)],
-        ]);
-
-        $validated['organization_id'] = $request->user()->organization_id;
-        $validated['created_by'] = $request->user()->id;
-
-        $customer = Customer::create($validated);
-
-        return response()->json([
-            'success' => true,
-            'data' => $customer->load(['assignedUser', 'createdBy']),
-        ], 201);
+            'assigned_to' => ['nullable', 'uuid', $this->colleague($request)],
+        ];
     }
 
-    /**
-     * Display the specified customer
-     */
-    public function show(Request $request, string $id): JsonResponse
+    protected function present(Model $item): Model
     {
-        $customer = Customer::where('organization_id', $request->user()->organization_id)
-            ->with(['assignedUser', 'createdBy', 'leads', 'deals', 'invoices'])
-            ->findOrFail($id);
-
-        return response()->json([
-            'success' => true,
-            'data' => $customer,
-        ]);
-    }
-
-    /**
-     * Update the specified customer
-     */
-    public function update(Request $request, string $id): JsonResponse
-    {
-        $customer = Customer::where('organization_id', $request->user()->organization_id)
-            ->findOrFail($id);
-
-        $validated = $request->validate([
-            'name' => 'sometimes|string|max:255',
-            'email' => 'sometimes|email|max:255',
-            'phone' => 'nullable|string|max:50',
-            'company' => 'nullable|string|max:255',
-            'position' => 'nullable|string|max:255',
-            'status' => 'nullable|string|in:active,inactive,prospect,churned',
-            'tags' => 'nullable|array',
-            'metadata' => 'nullable|array',
-            'assigned_to' => ['nullable', 'uuid', Rule::exists('users', 'id')->where('organization_id', $request->user()->organization_id)],
-        ]);
-
-        $customer->update($validated);
-
-        return response()->json([
-            'success' => true,
-            'data' => $customer->load(['assignedUser', 'createdBy']),
-        ]);
-    }
-
-    /**
-     * Remove the specified customer
-     */
-    public function destroy(Request $request, string $id): JsonResponse
-    {
-        $customer = Customer::where('organization_id', $request->user()->organization_id)
-            ->findOrFail($id);
-
-        $customer->delete();
-
-        return response()->json([
-            'success' => true,
-            'data' => ['message' => 'Customer deleted successfully'],
-        ]);
+        return parent::present($item)->loadCount(['leads', 'deals', 'invoices']);
     }
 }

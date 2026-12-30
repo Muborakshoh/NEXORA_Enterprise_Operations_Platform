@@ -5,12 +5,22 @@
  */
 
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
-import { apiClient, tokenManager, getErrorMessage } from '../core/api/client';
+import { useAuth } from '../app/providers/AuthProvider';
+import { ApiClientError, getErrorMessage } from '../core/api/client';
+
+/** Server field names → form field names */
+const FIELDS: Record<string, string> = {
+  name: 'name',
+  email: 'email',
+  password: 'password',
+  organization_name: 'organizationName',
+};
 
 export function RegisterPage() {
-  const navigate = useNavigate();
+  const { register } = useAuth();
+  const location = useLocation();
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -43,7 +53,9 @@ export function RegisterPage() {
       errors.password = 'Password is required';
     } else if (formData.password.length < 8) {
       errors.password = 'Password must be at least 8 characters';
-    } else if (!/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(formData.password)) {
+    } else if (new TextEncoder().encode(formData.password).length > 72) {
+      errors.password = 'Password is too long';
+    } else if (!/(?=.*\p{Ll})(?=.*\p{Lu})(?=.*\p{N})/u.test(formData.password)) {
       errors.password = 'Password must contain uppercase, lowercase, and number';
     }
 
@@ -72,21 +84,22 @@ export function RegisterPage() {
     setIsLoading(true);
 
     try {
-      const data = await apiClient.post<{ user: unknown; token: string }>('/auth/register', {
+      await register({
         name: formData.name,
         email: formData.email,
         password: formData.password,
         password_confirmation: formData.confirmPassword,
         organization_name: formData.organizationName,
       });
-
-      tokenManager.setAccessToken(data.token);
-      localStorage.setItem('nexora_user', JSON.stringify(data.user));
-
-      // Redirect to dashboard
-      navigate('/');
     } catch (err) {
-      setError(getErrorMessage(err));
+      const fieldErrors: Record<string, string> = {};
+      if (err instanceof ApiClientError) {
+        for (const [field, messages] of Object.entries(err.details ?? {})) {
+          if (FIELDS[field]) fieldErrors[FIELDS[field]] = messages[0];
+        }
+      }
+      setValidationErrors(fieldErrors);
+      if (Object.keys(fieldErrors).length === 0) setError(getErrorMessage(err));
     } finally {
       setIsLoading(false);
     }
@@ -129,18 +142,20 @@ export function RegisterPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
-            <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-sm text-red-500">
+            <div role="alert" className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-sm text-red-500">
               {error}
             </div>
           )}
 
           {/* Name */}
           <div>
-            <label className="block text-sm font-medium text-text-primary mb-2">
+            <label htmlFor="name" className="block text-sm font-medium text-text-primary mb-2">
               Full Name
             </label>
             <input
               type="text"
+              id="name"
+              autoComplete="name"
               value={formData.name}
               onChange={(e) => handleChange('name', e.target.value)}
               className={`w-full px-3 py-2 bg-surface-2 border rounded-lg text-text-primary focus:outline-none focus:border-accent-500 ${
@@ -155,11 +170,13 @@ export function RegisterPage() {
 
           {/* Email */}
           <div>
-            <label className="block text-sm font-medium text-text-primary mb-2">
+            <label htmlFor="email" className="block text-sm font-medium text-text-primary mb-2">
               Email
             </label>
             <input
               type="email"
+              id="email"
+              autoComplete="username"
               value={formData.email}
               onChange={(e) => handleChange('email', e.target.value)}
               className={`w-full px-3 py-2 bg-surface-2 border rounded-lg text-text-primary focus:outline-none focus:border-accent-500 ${
@@ -174,11 +191,13 @@ export function RegisterPage() {
 
           {/* Organization Name */}
           <div>
-            <label className="block text-sm font-medium text-text-primary mb-2">
+            <label htmlFor="organizationName" className="block text-sm font-medium text-text-primary mb-2">
               Organization Name
             </label>
             <input
               type="text"
+              id="organizationName"
+              autoComplete="organization"
               value={formData.organizationName}
               onChange={(e) => handleChange('organizationName', e.target.value)}
               className={`w-full px-3 py-2 bg-surface-2 border rounded-lg text-text-primary focus:outline-none focus:border-accent-500 ${
@@ -193,12 +212,14 @@ export function RegisterPage() {
 
           {/* Password */}
           <div>
-            <label className="block text-sm font-medium text-text-primary mb-2">
+            <label htmlFor="password" className="block text-sm font-medium text-text-primary mb-2">
               Password
             </label>
             <div className="relative">
               <input
                 type={showPassword ? 'text' : 'password'}
+                id="password"
+                autoComplete="new-password"
                 value={formData.password}
                 onChange={(e) => handleChange('password', e.target.value)}
                 className={`w-full px-3 py-2 pr-10 bg-surface-2 border rounded-lg text-text-primary focus:outline-none focus:border-accent-500 ${
@@ -209,6 +230,7 @@ export function RegisterPage() {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary"
               >
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -241,12 +263,14 @@ export function RegisterPage() {
 
           {/* Confirm Password */}
           <div>
-            <label className="block text-sm font-medium text-text-primary mb-2">
+            <label htmlFor="confirmPassword" className="block text-sm font-medium text-text-primary mb-2">
               Confirm Password
             </label>
             <div className="relative">
               <input
                 type={showConfirmPassword ? 'text' : 'password'}
+                id="confirmPassword"
+                autoComplete="new-password"
                 value={formData.confirmPassword}
                 onChange={(e) => handleChange('confirmPassword', e.target.value)}
                 className={`w-full px-3 py-2 pr-10 bg-surface-2 border rounded-lg text-text-primary focus:outline-none focus:border-accent-500 ${
@@ -257,6 +281,7 @@ export function RegisterPage() {
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                aria-label={showConfirmPassword ? 'Hide confirmation' : 'Show confirmation'}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary"
               >
                 {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -278,7 +303,7 @@ export function RegisterPage() {
 
         <p className="text-center text-sm text-text-muted mt-6">
           Already have an account?{' '}
-          <Link to="/login" className="text-accent-500 hover:text-accent-600 font-medium">
+          <Link to="/login" state={location.state} className="text-accent-500 hover:text-accent-600 font-medium">
             Sign in
           </Link>
         </p>

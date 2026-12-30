@@ -4,66 +4,48 @@
  * Displays and manages audit logs.
  */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Search, Download } from 'lucide-react';
 import { useSecurity } from '../../app/providers/SecurityProvider';
 import { AuditLogRow } from '../../shared/components/security';
-import { Button, Input } from '../../shared/components/ui';
+import { Button, ErrorAlert, Input, PagedListView } from '../../shared/components/ui';
+import { useAction } from '../../shared/hooks/useAction';
+import { useListFilters } from '../../shared/hooks/useListFilters';
 import type { AuditAction } from '../../core/types/security';
 
 export function AuditPage() {
   const {
     auditLogs,
-    auditLogsTotal,
-    auditLogsHasMore,
-    isLoadingLogs,
-    loadAuditLogs,
     exportAuditLogs,
   } = useSecurity();
 
+  const action = useAction();
   const [searchQuery, setSearchQuery] = useState('');
   const [actionFilter, setActionFilter] = useState<AuditAction | ''>('');
 
-  useEffect(() => {
-    loadAuditLogs();
-  }, [loadAuditLogs]);
+  const filters = { search: searchQuery, action: actionFilter ? [actionFilter] : undefined };
+  useListFilters(auditLogs.load, filters);
 
-  const handleExport = async (format: 'csv' | 'json') => {
-    try {
-      const blob = await exportAuditLogs(undefined, format);
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `audit-logs.${format}`;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
-    } catch (error) {
-      console.error('Failed to export audit logs:', error);
-    }
-  };
-
-  const filteredLogs = auditLogs.filter(log => {
-    const matchesSearch = 
-      log.action.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      log.resource_type.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      log.resource_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      log.user?.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      log.ip_address.includes(searchQuery);
-    
-    const matchesAction = !actionFilter || log.action === actionFilter;
-    
-    return matchesSearch && matchesAction;
+  const handleExport = (format: 'csv' | 'json') => action.run(async () => {
+    const blob = await exportAuditLogs(filters, format);
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `audit-logs.${format}`;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(a);
   });
 
   return (
     <div className="space-y-6">
+      <ErrorAlert message={action.error} onDismiss={action.clear} />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-text-primary">Audit Log</h1>
           <p className="text-text-muted mt-1">
-            Track all system activities and changes ({auditLogsTotal} total)
+            Track all system activities and changes ({auditLogs.total} total)
           </p>
         </div>
         <div className="flex gap-2">
@@ -116,28 +98,20 @@ export function AuditPage() {
       </div>
 
       {/* Logs List */}
-      {isLoadingLogs ? (
-        <div className="flex items-center justify-center h-64">
-          <div className="text-text-muted">Loading audit logs...</div>
-        </div>
-      ) : filteredLogs.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-64 bg-surface-1 border border-border-subtle rounded-lg">
-          <p className="text-text-muted">No audit logs found</p>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {filteredLogs.map(log => (
-            <AuditLogRow key={log.id} log={log} />
-          ))}
-          {auditLogsHasMore && (
-            <div className="flex justify-center pt-4">
-              <Button variant="secondary" onClick={() => loadAuditLogs()}>
-                Load More
-              </Button>
-            </div>
-          )}
-        </div>
-      )}
+      <PagedListView
+        list={auditLogs}
+        loadingText="Loading audit logs..."
+        className="space-y-2"
+        empty={
+          <>
+            <p className="text-text-muted">No audit logs found</p>
+          </>
+        }
+      >
+        {(log) => (
+          <AuditLogRow key={log.id} log={log} />
+        )}
+      </PagedListView>
     </div>
   );
 }

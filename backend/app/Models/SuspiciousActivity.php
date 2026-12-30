@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\ClosesOnce;
+use App\Models\Concerns\RecordsAudit;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SuspiciousActivity extends Model
 {
-    use HasFactory, HasUuids;
+    use ClosesOnce, HasFactory, HasUuids, RecordsAudit;
 
     protected $fillable = [
         'organization_id',
@@ -36,18 +39,24 @@ class SuspiciousActivity extends Model
         ];
     }
 
-    public function organization()
+    public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
     }
 
-    public function user()
+    public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
-    public function reviewedByUser()
+    public function reviewedByUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    /** Created by the platform itself; only what users do with them is audited. */
+    protected static function auditedEvents(): array
+    {
+        return ['updated' => 'update'];
     }
 }

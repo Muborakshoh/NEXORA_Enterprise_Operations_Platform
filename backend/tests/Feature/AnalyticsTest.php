@@ -3,13 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\Account;
-use App\Models\Organization;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -17,19 +14,14 @@ class AnalyticsTest extends TestCase
 {
     use RefreshDatabase;
 
+    private const SOURCES = [
+        'transactions', 'customers', 'leads', 'deals', 'invoices', 'payments', 'products', 'stock_movements', 'servers',
+        'infrastructure_alerts', 'security_events', 'audit_logs', 'suspicious_activities',
+    ];
+
     private function tenant(string $name): User
     {
-        $organization = Organization::create([
-            'name' => $name,
-            'slug' => Str::slug($name) . '-' . Str::lower(Str::random(6)),
-        ]);
-
-        return User::create([
-            'name' => 'User ' . $name,
-            'email' => Str::lower(Str::random(8)) . '@example.test',
-            'password' => Hash::make('Password123'),
-            'organization_id' => $organization->id,
-        ]);
+        return $this->createUser($this->createOrganization($name));
     }
 
     private function account(User $user, string $currency = 'USD'): Account
@@ -97,12 +89,37 @@ class AnalyticsTest extends TestCase
 
         $this->getJson('/api/v1/analytics/data-sources')
             ->assertOk()
-            ->assertJsonPath('data.total', 4)
+            ->assertJsonPath('data.total', count(self::SOURCES))
             ->assertJsonPath('data.data_sources.0.id', 'transactions')
             ->assertJsonPath('data.data_sources.0.schema.fields.0.name', 'id');
 
         $this->getJson('/api/v1/analytics/data-sources/transactions/schema')->assertOk()->assertJsonStructure(['data' => ['fields']]);
         $this->getJson('/api/v1/analytics/data-sources/users')->assertNotFound();
+    }
+
+    /** Every source is really in the database: each column can be read and each measure added up. */
+    public function test_every_source_can_be_queried(): void
+    {
+        $user = $this->tenant('Alpha');
+        $engine = app(\App\Services\Analytics\AggregationEngine::class);
+        $registry = app(\App\Services\Analytics\DataSourceRegistry::class);
+        $this->assertSame(self::SOURCES, $registry->ids());
+
+        foreach (self::SOURCES as $id) {
+            $fields = collect($registry->get($id)['fields']);
+            $this->assertSame([], $engine->rows($user->organization_id, $id, null, null, 10)['rows']);
+
+            $dimensions = $fields->where('role', 'dimension')->keys();
+            foreach ([null, ...$fields->where('role', 'measure')->keys()] as $metric) {
+                foreach ($dimensions->chunk(2) as $pair) {
+                    $result = $engine->run($user->organization_id, [
+                        'data_source' => $id, 'metric' => $metric, 'aggregation_type' => $metric ? 'sum' : 'count',
+                        'dimensions' => $pair->values()->all(), 'time_granularity' => 'day',
+                    ]);
+                    $this->assertSame([], $result['data']);
+                }
+            }
+        }
     }
 
     public function test_money_is_grouped_by_currency_and_unusable_entries_are_excluded(): void
@@ -272,6 +289,27 @@ class AnalyticsTest extends TestCase
             ->assertStatus(422)->assertJsonValidationErrors('widgets.0.config');
     }
 
+    public function test_a_dashboard_shows_the_figures_of_its_widgets(): void
+    {
+        $user = $this->tenant('Alpha');
+        $this->tx($user, $this->account($user, 'USD'), 'income', '12.50');
+        Sanctum::actingAs($user);
+
+        $secret = ['id' => 'w2'] + $this->widget(['data_source' => 'audit_logs', 'metric' => null, 'aggregation' => 'count']);
+        $id = $this->postJson('/api/v1/analytics/dashboards', [
+            'name' => 'D', 'widgets' => [$this->widget(['time_granularity' => 'month']), $secret],
+        ])->assertCreated()->assertJsonPath('data.widgets.0.config.time_granularity', 'month')->json('data.id');
+
+        $data = $this->getJson("/api/v1/analytics/dashboards/{$id}/data")->assertOk()
+            ->assertJsonPath('data.widgets.0.data.0.value_exact', '12.50')->json('data.widgets');
+        $this->assertArrayHasKey('timestamp', $data[0]['data'][0]);
+        $this->assertArrayNotHasKey('error', $data[1]);
+
+        Sanctum::actingAs($this->createUser($user->organization, \App\Enums\Role::Member));
+        $this->getJson("/api/v1/analytics/dashboards/{$id}/data")->assertOk()
+            ->assertJsonPath('data.widgets.1', ['widget_id' => 'w2', 'error' => 'You do not have access to this data source.']);
+    }
+
     public function test_dashboards_are_isolated_between_organizations(): void
     {
         $userA = $this->tenant('Alpha');
@@ -302,6 +340,6 @@ class AnalyticsTest extends TestCase
             ->assertJsonPath('data.total_aggregations', 1)
             ->assertJsonPath('data.total_reports', 0)
             ->assertJsonPath('data.scheduled_reports', 0)
-            ->assertJsonPath('data.data_sources_count', 4);
+            ->assertJsonPath('data.data_sources_count', count(self::SOURCES));
     }
 }

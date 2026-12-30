@@ -64,6 +64,7 @@ class SessionController extends Controller
         if ($types = $this->csv($request, 'device_type')) {
             $query->whereIn('device_type', $types);
         }
+        $this->applySearch($query, $request, ['browser', 'os', 'ip_address', 'device_type']);
         $this->applyDates($query, $request);
 
         [$limit, $offset] = $this->limitOffset($request);

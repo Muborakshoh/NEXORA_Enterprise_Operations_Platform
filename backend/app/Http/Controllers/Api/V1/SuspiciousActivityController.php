@@ -37,6 +37,8 @@ class SuspiciousActivityController extends Controller
             $query->where('confidence', '>=', (int) $request->input('min_confidence'));
         }
 
+        $this->applySearch($query, $request, ['title', 'description', 'ip_address', 'user.name']);
+
         return $this->applyDates($query, $request);
     }
 
@@ -80,7 +82,7 @@ class SuspiciousActivityController extends Controller
     private function transition(Request $request, string $id, array $attributes): JsonResponse
     {
         $activity = $this->orgModel($request, SuspiciousActivity::class, $id);
-        $activity->update($attributes);
+        $activity->review($attributes);
 
         return $this->ok($activity->load('user:id,name,email'));
     }

@@ -269,15 +269,17 @@ export class MetricsCollector {
 
     const sorted = [...values].sort((a, b) => a - b);
     const sum = sorted.reduce((a, b) => a + b, 0);
+    // Nearest-rank percentile
+    const percentile = (p: number) => sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)];
 
     return {
       count: sorted.length,
       min: sorted[0],
       max: sorted[sorted.length - 1],
       avg: sum / sorted.length,
-      p50: sorted[Math.floor(sorted.length * 0.5)],
-      p95: sorted[Math.floor(sorted.length * 0.95)],
-      p99: sorted[Math.floor(sorted.length * 0.99)],
+      p50: percentile(50),
+      p95: percentile(95),
+      p99: percentile(99),
     };
   }
 
@@ -527,7 +529,7 @@ export class PerformanceMetricsObserver {
 
     try {
       paintObserver.observe({ entryTypes: ['paint'] });
-    } catch (e) {
+    } catch {
       // Paint timing not supported
     }
 
@@ -541,7 +543,7 @@ export class PerformanceMetricsObserver {
 
     try {
       resourceObserver.observe({ entryTypes: ['resource'] });
-    } catch (e) {
+    } catch {
       // Resource timing not supported
     }
 
@@ -554,7 +556,7 @@ export class PerformanceMetricsObserver {
 
     try {
       longTaskObserver.observe({ entryTypes: ['longtask'] });
-    } catch (e) {
+    } catch {
       // Long task timing not supported
     }
   }
@@ -646,6 +648,7 @@ export class ErrorTracker {
   private static instance: ErrorTracker;
   private errors: Array<{
     timestamp: number;
+    type: string;
     error: string;
     stack?: string;
     context?: Record<string, any>;
@@ -690,6 +693,7 @@ export class ErrorTracker {
   trackError(error: Error, context?: Record<string, any>): void {
     this.errors.push({
       timestamp: Date.now(),
+      type: error.name,
       error: error.message,
       stack: error.stack,
       context,
@@ -731,8 +735,7 @@ export class ErrorTracker {
         last24hCount++;
       }
       
-      const type = error.error.split(':')[0] || 'Unknown';
-      byType[type] = (byType[type] || 0) + 1;
+      byType[error.type] = (byType[error.type] || 0) + 1;
     });
 
     return {
@@ -799,7 +802,7 @@ export class HealthCheck {
           duration: Date.now() - start,
         };
         if (!isHealthy) allHealthy = false;
-      } catch (error) {
+      } catch {
         results[name] = {
           status: 'unhealthy',
           duration: Date.now() - start,
@@ -822,7 +825,7 @@ export class HealthCheck {
     checks: Record<string, any>;
     timestamp: string;
   }> {
-    const { healthy, checks } = await this.runChecks();
+    const { checks } = await this.runChecks();
     
     const unhealthyCount = Object.values(checks).filter(c => c.status === 'unhealthy').length;
     const status = unhealthyCount === 0 ? 'healthy' : unhealthyCount === Object.keys(checks).length ? 'unhealthy' : 'degraded';

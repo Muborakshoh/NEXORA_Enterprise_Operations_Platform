@@ -3,6 +3,7 @@ node_modules/
 .next/
 dist/
 build/
+coverage/
 
 # Logs
 *.log
@@ -14,6 +15,7 @@ yarn-error.log*
 .env
 .env.*
 !.env.example
+!.env.production.example
 
 # Laravel
 backend/vendor/
@@ -35,3 +37,7 @@ backend.backup/
 Thumbs.db
 backend/.env
 *.bak*
+
+# Playwright
+test-results/
+playwright-report/

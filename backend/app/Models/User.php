@@ -2,6 +2,11 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use App\Enums\Permission;
+use App\Enums\Role;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -42,29 +47,43 @@ class User extends Authenticatable
         ];
     }
 
-    public function organization()
+    public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
     }
 
-    public function organizations()
+    /** Read on every call, so a role change takes effect at once. Null: no access to any module. */
+    public function role(): ?Role
+    {
+        return Membership::where('organization_id', $this->organization_id)
+            ->where('user_id', $this->id)
+            ->whereHas('organization')
+            ->first()?->role;
+    }
+
+    public function hasPermission(Permission $permission): bool
+    {
+        return $this->role()?->allows($permission) ?? false;
+    }
+
+    public function organizations(): BelongsToMany
     {
         return $this->belongsToMany(Organization::class)
             ->withPivot('role', 'permissions')
             ->withTimestamps();
     }
 
-    public function securityEvents()
+    public function securityEvents(): HasMany
     {
         return $this->hasMany(SecurityEvent::class);
     }
 
-    public function auditLogs()
+    public function auditLogs(): HasMany
     {
         return $this->hasMany(AuditLog::class);
     }
 
-    public function sessions()
+    public function sessions(): HasMany
     {
         return $this->hasMany(UserSession::class);
     }

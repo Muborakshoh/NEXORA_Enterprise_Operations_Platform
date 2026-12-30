@@ -16,8 +16,7 @@ import {
   Pause,
   Trash2,
   Edit,
-  Star,
-  MoreVertical
+  Star
 } from 'lucide-react';
 import type { AnalyticsDashboard, Report, Export, Aggregation } from '../../../core/types/analytics';
 import { formatDistanceToNow } from 'date-fns';
@@ -26,17 +25,16 @@ import { formatDistanceToNow } from 'date-fns';
 
 interface DashboardCardProps {
   dashboard: AnalyticsDashboard;
+  onOpen?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
   onSetDefault?: () => void;
-  onClick?: () => void;
 }
 
-export function DashboardCard({ dashboard, onEdit, onDelete, onSetDefault, onClick }: DashboardCardProps) {
+export function DashboardCard({ dashboard, onOpen, onEdit, onDelete, onSetDefault }: DashboardCardProps) {
   return (
     <div 
-      className="bg-surface-1 border border-border-subtle rounded-lg p-4 hover:border-accent-500/50 transition-colors cursor-pointer"
-      onClick={onClick}
+      className="bg-surface-1 border border-border-subtle rounded-lg p-4"
     >
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-3">
@@ -45,7 +43,9 @@ export function DashboardCard({ dashboard, onEdit, onDelete, onSetDefault, onCli
           </div>
           <div className="flex-1">
             <div className="flex items-center gap-2">
-              <h3 className="font-medium text-text-primary">{dashboard.name}</h3>
+              <h3 className="font-medium text-text-primary">
+                {onOpen ? <button onClick={onOpen} className="text-left hover:underline">{dashboard.name}</button> : dashboard.name}
+              </h3>
               {dashboard.is_default && (
                 <Star className="w-4 h-4 text-yellow-500 fill-yellow-500" />
               )}
@@ -55,15 +55,6 @@ export function DashboardCard({ dashboard, onEdit, onDelete, onSetDefault, onCli
             </p>
           </div>
         </div>
-        <button 
-          className="p-1 hover:bg-surface-2 rounded transition-colors"
-          onClick={(e) => {
-            e.stopPropagation();
-            // Show menu
-          }}
-        >
-          <MoreVertical className="w-4 h-4 text-text-muted" />
-        </button>
       </div>
       
       {dashboard.description && (
@@ -79,10 +70,7 @@ export function DashboardCard({ dashboard, onEdit, onDelete, onSetDefault, onCli
         <div className="flex gap-1">
           {onSetDefault && !dashboard.is_default && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onSetDefault();
-              }}
+              onClick={onSetDefault}
               className="p-1 hover:bg-surface-2 rounded transition-colors"
               title="Set as default"
             >
@@ -91,10 +79,7 @@ export function DashboardCard({ dashboard, onEdit, onDelete, onSetDefault, onCli
           )}
           {onEdit && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onEdit();
-              }}
+              onClick={onEdit}
               className="p-1 hover:bg-surface-2 rounded transition-colors"
               title="Edit"
             >
@@ -103,10 +88,7 @@ export function DashboardCard({ dashboard, onEdit, onDelete, onSetDefault, onCli
           )}
           {onDelete && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onDelete();
-              }}
+              onClick={onDelete}
               className="p-1 hover:bg-red-500/10 text-red-500 rounded transition-colors"
               title="Delete"
             >
@@ -125,12 +107,12 @@ interface ReportCardProps {
   report: Report;
   onEdit?: () => void;
   onDelete?: () => void;
-  onExecute?: () => void;
+  /** Opens the runs of the report. */
+  onRuns?: () => void;
   onToggleSchedule?: () => void;
-  onClick?: () => void;
 }
 
-export function ReportCard({ report, onEdit, onDelete, onExecute, onToggleSchedule, onClick }: ReportCardProps) {
+export function ReportCard({ report, onEdit, onDelete, onRuns, onToggleSchedule }: ReportCardProps) {
   const getTypeColor = (type: Report['type']) => {
     switch (type) {
       case 'scheduled': return 'bg-blue-500/10 text-blue-500';
@@ -142,8 +124,7 @@ export function ReportCard({ report, onEdit, onDelete, onExecute, onToggleSchedu
 
   return (
     <div 
-      className="bg-surface-1 border border-border-subtle rounded-lg p-4 hover:border-accent-500/50 transition-colors cursor-pointer"
-      onClick={onClick}
+      className="bg-surface-1 border border-border-subtle rounded-lg p-4"
     >
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-3">
@@ -154,7 +135,7 @@ export function ReportCard({ report, onEdit, onDelete, onExecute, onToggleSchedu
             <h3 className="font-medium text-text-primary">{report.name}</h3>
             <div className="flex items-center gap-2 mt-1">
               <span className={`text-xs px-2 py-0.5 rounded capitalize ${getTypeColor(report.type)}`}>
-                {report.type}
+                {report.type.replace('_', ' ')}
               </span>
               {report.schedule?.enabled && (
                 <span className="text-xs text-text-muted flex items-center gap-1">
@@ -165,15 +146,6 @@ export function ReportCard({ report, onEdit, onDelete, onExecute, onToggleSchedu
             </div>
           </div>
         </div>
-        <button 
-          className="p-1 hover:bg-surface-2 rounded transition-colors"
-          onClick={(e) => {
-            e.stopPropagation();
-            // Show menu
-          }}
-        >
-          <MoreVertical className="w-4 h-4 text-text-muted" />
-        </button>
       </div>
       
       {report.description && (
@@ -183,7 +155,7 @@ export function ReportCard({ report, onEdit, onDelete, onExecute, onToggleSchedu
       )}
 
       <div className="flex items-center gap-2 mb-3">
-        {report.format.map((format, idx) => (
+        {(report.format ?? []).map((format, idx) => (
           <span key={idx} className="text-xs px-2 py-0.5 bg-surface-2 text-text-muted rounded uppercase">
             {format}
           </span>
@@ -196,26 +168,21 @@ export function ReportCard({ report, onEdit, onDelete, onExecute, onToggleSchedu
             ? `Last run ${formatDistanceToNow(new Date(report.last_generated_at), { addSuffix: true })}`
             : 'Never run'
           }
+          {report.next_run_at && `, next ${formatDistanceToNow(new Date(report.next_run_at), { addSuffix: true })}`}
         </span>
         <div className="flex gap-1">
-          {onExecute && (
+          {onRuns && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onExecute();
-              }}
+              onClick={onRuns}
               className="p-1 hover:bg-green-500/10 text-green-500 rounded transition-colors"
-              title="Execute"
+              title="Run and download"
             >
               <Play className="w-3.5 h-3.5" />
             </button>
           )}
           {onToggleSchedule && report.schedule && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleSchedule();
-              }}
+              onClick={onToggleSchedule}
               className="p-1 hover:bg-surface-2 rounded transition-colors"
               title={report.schedule.enabled ? 'Disable schedule' : 'Enable schedule'}
             >
@@ -228,10 +195,7 @@ export function ReportCard({ report, onEdit, onDelete, onExecute, onToggleSchedu
           )}
           {onEdit && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onEdit();
-              }}
+              onClick={onEdit}
               className="p-1 hover:bg-surface-2 rounded transition-colors"
               title="Edit"
             >
@@ -240,10 +204,7 @@ export function ReportCard({ report, onEdit, onDelete, onExecute, onToggleSchedu
           )}
           {onDelete && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onDelete();
-              }}
+              onClick={onDelete}
               className="p-1 hover:bg-red-500/10 text-red-500 rounded transition-colors"
               title="Delete"
             >
@@ -262,10 +223,9 @@ interface ExportCardProps {
   exportData: Export;
   onDownload?: () => void;
   onDelete?: () => void;
-  onClick?: () => void;
 }
 
-export function ExportCard({ exportData, onDownload, onDelete, onClick }: ExportCardProps) {
+export function ExportCard({ exportData, onDownload, onDelete }: ExportCardProps) {
   const getStatusColor = (status: Export['status']) => {
     switch (status) {
       case 'completed': return 'bg-green-500/10 text-green-500';
@@ -288,8 +248,8 @@ export function ExportCard({ exportData, onDownload, onDelete, onClick }: Export
     }
   };
 
-  const formatFileSize = (bytes?: number) => {
-    if (!bytes) return 'Unknown size';
+  const formatFileSize = (bytes: number | null) => {
+    if (!bytes) return '—';
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -297,8 +257,7 @@ export function ExportCard({ exportData, onDownload, onDelete, onClick }: Export
 
   return (
     <div 
-      className="bg-surface-1 border border-border-subtle rounded-lg p-4 hover:border-accent-500/50 transition-colors cursor-pointer"
-      onClick={onClick}
+      className="bg-surface-1 border border-border-subtle rounded-lg p-4"
     >
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-3">
@@ -336,13 +295,12 @@ export function ExportCard({ exportData, onDownload, onDelete, onClick }: Export
         )}
       </div>
 
+      {exportData.error && <p className="mb-3 text-sm text-red-500">{exportData.error}</p>}
+
       <div className="flex gap-2">
         {onDownload && exportData.status === 'completed' && (
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onDownload();
-            }}
+            onClick={onDownload}
             className="flex-1 px-3 py-1.5 text-xs bg-green-500/10 text-green-500 rounded hover:bg-green-500/20 transition-colors flex items-center justify-center gap-1"
           >
             <Download className="w-3.5 h-3.5" />
@@ -351,10 +309,8 @@ export function ExportCard({ exportData, onDownload, onDelete, onClick }: Export
         )}
         {onDelete && (
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete();
-            }}
+            onClick={onDelete}
+            aria-label="Delete"
             className="px-3 py-1.5 text-xs bg-red-500/10 text-red-500 rounded hover:bg-red-500/20 transition-colors flex items-center justify-center gap-1"
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -372,14 +328,12 @@ interface AggregationCardProps {
   onEdit?: () => void;
   onDelete?: () => void;
   onExecute?: () => void;
-  onClick?: () => void;
 }
 
-export function AggregationCard({ aggregation, onEdit, onDelete, onExecute, onClick }: AggregationCardProps) {
+export function AggregationCard({ aggregation, onEdit, onDelete, onExecute }: AggregationCardProps) {
   return (
     <div 
-      className="bg-surface-1 border border-border-subtle rounded-lg p-4 hover:border-accent-500/50 transition-colors cursor-pointer"
-      onClick={onClick}
+      className="bg-surface-1 border border-border-subtle rounded-lg p-4"
     >
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-3">
@@ -393,15 +347,6 @@ export function AggregationCard({ aggregation, onEdit, onDelete, onExecute, onCl
             </p>
           </div>
         </div>
-        <button 
-          className="p-1 hover:bg-surface-2 rounded transition-colors"
-          onClick={(e) => {
-            e.stopPropagation();
-            // Show menu
-          }}
-        >
-          <MoreVertical className="w-4 h-4 text-text-muted" />
-        </button>
       </div>
       
       {aggregation.description && (
@@ -436,10 +381,7 @@ export function AggregationCard({ aggregation, onEdit, onDelete, onExecute, onCl
         <div className="flex gap-1">
           {onExecute && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onExecute();
-              }}
+              onClick={onExecute}
               className="p-1 hover:bg-green-500/10 text-green-500 rounded transition-colors"
               title="Execute"
             >
@@ -448,10 +390,7 @@ export function AggregationCard({ aggregation, onEdit, onDelete, onExecute, onCl
           )}
           {onEdit && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onEdit();
-              }}
+              onClick={onEdit}
               className="p-1 hover:bg-surface-2 rounded transition-colors"
               title="Edit"
             >
@@ -460,10 +399,7 @@ export function AggregationCard({ aggregation, onEdit, onDelete, onExecute, onCl
           )}
           {onDelete && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onDelete();
-              }}
+              onClick={onDelete}
               className="p-1 hover:bg-red-500/10 text-red-500 rounded transition-colors"
               title="Delete"
             >

@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsAudit;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AIRecommendation extends Model
 {
-    use HasFactory, HasUuids;
+    use HasFactory, HasUuids, RecordsAudit;
 
     protected $table = 'ai_recommendations';
 
@@ -30,14 +32,20 @@ class AIRecommendation extends Model
     protected function casts(): array
     {
         return [
-            'confidence' => 'decimal:4',
+            'confidence' => 'float',
             'metadata' => 'array',
             'expires_at' => 'datetime',
         ];
     }
 
-    public function organization()
+    public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    /** Created by the platform itself; only what users do with them is audited. */
+    protected static function auditedEvents(): array
+    {
+        return ['updated' => 'update'];
     }
 }

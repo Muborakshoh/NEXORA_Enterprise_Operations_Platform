@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsAudit;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AnalyticsReport extends Model
 {
-    use HasFactory, HasUuids;
+    use HasFactory, HasUuids, RecordsAudit;
 
     protected $table = 'analytics_reports';
 
@@ -24,6 +27,7 @@ class AnalyticsReport extends Model
         'recipients',
         'created_by',
         'last_generated_at',
+        'next_run_at',
     ];
 
     protected function casts(): array
@@ -34,20 +38,21 @@ class AnalyticsReport extends Model
             'format' => 'array',
             'recipients' => 'array',
             'last_generated_at' => 'datetime',
+            'next_run_at' => 'datetime',
         ];
     }
 
-    public function organization()
+    public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
     }
 
-    public function createdBy()
+    public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
-    public function executions()
+    public function executions(): HasMany
     {
         return $this->hasMany(AnalyticsReportExecution::class, 'report_id');
     }

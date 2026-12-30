@@ -4,7 +4,11 @@
  * Basic UI components for the application.
  */
 
-import React from 'react';
+import React, { useEffect, useId } from 'react';
+
+export { ErrorAlert } from './ErrorAlert';
+export { PagedListView } from './PagedListView';
+export { SearchableList } from './SearchableList';
 
 // Button Component
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -22,7 +26,7 @@ export function Button({
   className = '',
   ...props 
 }: ButtonProps) {
-  const baseStyles = 'inline-flex items-center justify-center font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2';
+  const baseStyles = 'inline-flex items-center justify-center font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed';
   
   const variantStyles = {
     primary: 'bg-accent-500 text-white hover:bg-accent-600 focus:ring-accent-500',
@@ -55,10 +59,13 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 }
 
 export function Input({ icon, label, error, className = '', ...props }: InputProps) {
+  const fallbackId = useId();
+  const id = props.id ?? fallbackId;
+
   return (
     <div className="w-full">
       {label && (
-        <label className="block text-sm font-medium text-text-primary mb-1">
+        <label htmlFor={id} className="block text-sm font-medium text-text-primary mb-1">
           {label}
         </label>
       )}
@@ -71,6 +78,7 @@ export function Input({ icon, label, error, className = '', ...props }: InputPro
         <input
           className={`w-full px-3 py-2 bg-surface-2 border border-border-subtle rounded-lg text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-500 ${icon ? 'pl-10' : ''} ${error ? 'border-red-500' : ''} ${className}`}
           {...props}
+          id={id}
         />
       </div>
       {error && (
@@ -168,6 +176,17 @@ interface ModalProps {
 }
 
 export function Modal({ isOpen, onClose, title, children, size = 'md' }: ModalProps) {
+  const titleId = useId();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const sizeStyles = {
@@ -184,12 +203,16 @@ export function Modal({ isOpen, onClose, title, children, size = 'md' }: ModalPr
         onClick={onClose}
       />
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         className={`relative bg-surface-1 border border-border-subtle rounded-lg shadow-2xl ${sizeStyles[size]} w-full mx-4 max-h-[90vh] overflow-y-auto`}
       >
         <div className="sticky top-0 bg-surface-1 border-b border-border-subtle px-6 py-4 flex items-center justify-between">
-          <h2 className="text-xl font-semibold text-text-primary">{title}</h2>
+          <h2 id={titleId} className="text-xl font-semibold text-text-primary">{title}</h2>
           <button
             onClick={onClose}
+            aria-label="Close"
             className="p-1 hover:bg-surface-2 rounded-lg transition-colors"
           >
             <svg className="w-5 h-5 text-text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor">

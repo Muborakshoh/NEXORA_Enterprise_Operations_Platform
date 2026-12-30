@@ -1,0 +1,181 @@
+# Production stack. Self-contained images, no bind mounts, only HTTP is published.
+# docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+
+name: nexora-prod
+
+x-backend: &backend
+  build:
+    context: ./backend
+    target: production
+  image: nexora-backend:${NEXORA_VERSION:-latest}
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  environment:
+    APP_NAME: NEXORA
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_KEY: ${APP_KEY:?set APP_KEY}
+    APP_URL: ${APP_URL:?set APP_URL}
+    FRONTEND_URL: ${APP_URL:?set APP_URL}
+    # The TLS proxy in front, as seen from the containers.
+    TRUSTED_PROXIES: ${TRUSTED_PROXIES:-private_ranges}
+    SANCTUM_EXPIRATION: ${SANCTUM_EXPIRATION:-480}
+    LOG_CHANNEL: stderr
+    LOG_LEVEL: ${LOG_LEVEL:-warning}
+    DB_HOST: postgres
+    DB_DATABASE: ${DB_DATABASE:-nexora}
+    DB_USERNAME: ${DB_USERNAME:-nexora}
+    DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+    REDIS_HOST: redis
+    REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    RABBITMQ_HOST: rabbitmq
+    RABBITMQ_USER: ${RABBITMQ_USER:-nexora}
+    RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD}
+  volumes:
+    - app-storage:/var/www/storage/app
+  networks:
+    - backend
+    # Outbound access for AI providers.
+    - egress
+
+x-backend-ready: &backend-ready
+  migrate:
+    condition: service_completed_successfully
+  postgres:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+  rabbitmq:
+    condition: service_healthy
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      target: production
+    image: nexora-web:${NEXORA_VERSION:-latest}
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      # Loopback by default: put a TLS-terminating proxy in front.
+      - "${HTTP_BIND:-127.0.0.1:8080}:80"
+    networks:
+      - backend
+      - egress
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/up"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  migrate:
+    <<: *backend
+    restart: "no"
+    command: php artisan migrate --force
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  app:
+    <<: *backend
+    depends_on: *backend-ready
+    healthcheck:
+      test: ["CMD", "fpm-healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  worker:
+    <<: *backend
+    # --max-time recycles the process; the restart policy starts a new one.
+    command: php artisan queue:work --tries=3 --timeout=90 --max-time=3600
+    stop_grace_period: 100s
+    depends_on: *backend-ready
+    healthcheck:
+      test: ["CMD", "nc", "-z", "rabbitmq", "5672"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  scheduler:
+    <<: *backend
+    command: php artisan schedule:work
+    depends_on: *backend-ready
+    healthcheck:
+      test: ["CMD", "pgrep", "-f", "schedule:work"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-nexora}
+      POSTGRES_USER: ${DB_USERNAME:-nexora}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDISCLI_AUTH\""]
+    volumes:
+      - redis-data:/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3.13-alpine
+    hostname: rabbitmq
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-nexora}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+
+networks:
+  backend:
+    internal: true
+  egress:
+
+volumes:
+  postgres-data:
+  redis-data:
+  rabbitmq-data:
+  app-storage:

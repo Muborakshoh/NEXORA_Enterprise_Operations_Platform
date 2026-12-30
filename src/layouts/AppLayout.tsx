@@ -5,44 +5,12 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, User, LogOut, Settings, ChevronRight } from 'lucide-react';
-import { apiClient } from '../core/api/client';
-import { Outlet } from 'react-router-dom';
-
-interface AppUser {
-  id: string;
-  name: string;
-  email: string;
-}
-
-interface SecurityEvent {
-  id: string;
-  title: string;
-  severity: string;
-  created_at: string;
-}
-
-function getPageTitle(pathname: string): string {
-  const titles: Record<string, string> = {
-    '/': 'Dashboard',
-    '/security/events': 'Security Events',
-    '/security/audit': 'Audit Log',
-    '/security/sessions': 'Sessions',
-    '/security/suspicious': 'Suspicious Activity',
-    '/analytics/dashboards': 'Analytics Dashboards',
-    '/analytics/reports': 'Reports',
-    '/analytics/exports': 'Exports',
-    '/analytics/aggregations': 'Aggregations',
-    '/ai/assistants': 'AI Assistants',
-    '/ai/assistant': 'AI Assistant',
-    '/ai/tools': 'AI Tools',
-    '/ai/analytics': 'AI Analytics',
-    '/ai/anomaly-detection': 'Anomaly Detection',
-    '/ai/recommendations': 'Recommendations',
-  };
-  return titles[pathname] || 'NEXORA';
-}
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Bell, User, LogOut, ChevronRight } from 'lucide-react';
+import { useAuth } from '../app/providers/AuthProvider';
+import { NAVIGATION, getPageTitle } from '../app/routes/navigation';
+import { securityEventsApi } from '../core/api/security';
+import type { SecurityEvent } from '../core/types/security';
 
 function getInitials(name: string): string {
   if (!name) return 'U';
@@ -54,7 +22,8 @@ export function AppLayout() {
   const navigate = useNavigate();
   const pageTitle = getPageTitle(location.pathname);
 
-  const [user, setUser] = useState<AppUser | null>(null);
+  const { user, can, logout } = useAuth();
+  const canViewSecurity = can('security.view');
   const [notifications, setNotifications] = useState<SecurityEvent[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
@@ -64,24 +33,13 @@ export function AppLayout() {
   const notificationsRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
 
-  // Load user
-  const loadUser = useCallback(async () => {
-    try {
-      const response = await apiClient.get<AppUser>('/auth/user');
-      setUser(response.data);
-    } catch {
-      // User not authenticated, redirect to login
-    }
-  }, []);
-
   // Load notifications (critical + high security events)
   const loadNotifications = useCallback(async () => {
     try {
-      const response = await apiClient.get<{ events: SecurityEvent[] }>(
-        '/security/events?severity=critical,high&per_page=5'
-      );
-      setNotifications(response.data.events || []);
-      setUnreadCount(response.data.events?.length || 0);
+      const { events } = await securityEventsApi.list({ severity: ['critical', 'high'] });
+      const latest = events.slice(0, 5);
+      setNotifications(latest);
+      setUnreadCount(latest.length);
     } catch {
       setNotifications([]);
       setUnreadCount(0);
@@ -89,9 +47,8 @@ export function AppLayout() {
   }, []);
 
   useEffect(() => {
-    loadUser();
-    loadNotifications();
-  }, [loadUser, loadNotifications]);
+    if (canViewSecurity) loadNotifications();
+  }, [canViewSecurity, loadNotifications]);
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -106,16 +63,6 @@ export function AppLayout() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
-
-  const handleLogout = async () => {
-    try {
-      await apiClient.post('/auth/logout');
-    } catch {
-      // Ignore error
-    }
-    localStorage.removeItem('token');
-    navigate('/login');
-  };
 
   const markAllAsRead = () => {
     setUnreadCount(0);
@@ -144,66 +91,21 @@ export function AppLayout() {
         </div>
         <nav className="mt-6 px-2 overflow-y-auto h-[calc(100%-5rem)]">
           <div className="space-y-1">
-            <Link to="/" className={navLinkClass('/')} onClick={() => setIsMobileMenuOpen(false)}>
-              Dashboard
-            </Link>
-
-            <div className="pt-4">
-              <p className={sectionTitleClass}>Security</p>
-              <div className="mt-2 space-y-1">
-                <Link to="/security/events" className={navLinkClass('/security/events')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Security Events
-                </Link>
-                <Link to="/security/audit" className={navLinkClass('/security/audit')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Audit Log
-                </Link>
-                <Link to="/security/sessions" className={navLinkClass('/security/sessions')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Sessions
-                </Link>
-                <Link to="/security/suspicious" className={navLinkClass('/security/suspicious')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Suspicious Activity
-                </Link>
-              </div>
-            </div>
-
-            <div className="pt-4">
-              <p className={sectionTitleClass}>Analytics</p>
-              <div className="mt-2 space-y-1">
-                <Link to="/analytics/dashboards" className={navLinkClass('/analytics/dashboards')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Dashboards
-                </Link>
-                <Link to="/analytics/reports" className={navLinkClass('/analytics/reports')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Reports
-                </Link>
-                <Link to="/analytics/exports" className={navLinkClass('/analytics/exports')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Exports
-                </Link>
-                <Link to="/analytics/aggregations" className={navLinkClass('/analytics/aggregations')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Aggregations
-                </Link>
-              </div>
-            </div>
-
-            <div className="pt-4">
-              <p className={sectionTitleClass}>AI</p>
-              <div className="mt-2 space-y-1">
-                <Link to="/ai/assistant" className={navLinkClass('/ai/assistant')} onClick={() => setIsMobileMenuOpen(false)}>
-                  AI Assistant
-                </Link>
-                <Link to="/ai/tools" className={navLinkClass('/ai/tools')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Tools
-                </Link>
-                <Link to="/ai/analytics" className={navLinkClass('/ai/analytics')} onClick={() => setIsMobileMenuOpen(false)}>
-                  AI Analytics
-                </Link>
-                <Link to="/ai/anomaly-detection" className={navLinkClass('/ai/anomaly-detection')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Anomaly Detection
-                </Link>
-                <Link to="/ai/recommendations" className={navLinkClass('/ai/recommendations')} onClick={() => setIsMobileMenuOpen(false)}>
-                  Recommendations
-                </Link>
-              </div>
-            </div>
+            {NAVIGATION.map(({ title, links }) => {
+              const allowed = links.filter((link) => !link.permission || can(link.permission));
+              return allowed.length > 0 && (
+                <div key={title ?? ''} className={title ? 'pt-4' : undefined}>
+                  {title && <p className={sectionTitleClass}>{title}</p>}
+                  <div className={title ? 'mt-2 space-y-1' : 'space-y-1'}>
+                    {allowed.map((link) => (
+                      <Link key={link.path} to={link.path} className={navLinkClass(link.path)} onClick={() => setIsMobileMenuOpen(false)}>
+                        {link.label}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </nav>
       </aside>
@@ -235,81 +137,85 @@ export function AppLayout() {
 
           <div className="flex items-center gap-2">
             {/* Notifications */}
-            <div className="relative" ref={notificationsRef}>
-              <button
-                className="relative p-2 text-text-secondary hover:text-text-primary hover:bg-surface-2 rounded-lg transition-colors"
-                onClick={() => {
-                  setIsNotificationsOpen(!isNotificationsOpen);
-                  setIsProfileOpen(false);
-                }}
-                aria-label="Notifications"
-              >
-                <Bell className="w-5 h-5" />
-                {unreadCount > 0 && (
-                  <span className="absolute top-1 right-1 w-4 h-4 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
-                )}
-              </button>
+            {canViewSecurity && (
+              <div className="relative" ref={notificationsRef}>
+                <button
+                  className="relative p-2 text-text-secondary hover:text-text-primary hover:bg-surface-2 rounded-lg transition-colors"
+                  onClick={() => {
+                    setIsNotificationsOpen(!isNotificationsOpen);
+                    setIsProfileOpen(false);
+                  }}
+                  aria-label="Notifications"
+                >
+                  <Bell className="w-5 h-5" />
+                  {unreadCount > 0 && (
+                    <span className="absolute top-1 right-1 w-4 h-4 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
+                </button>
 
-              {isNotificationsOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-surface-1 border border-border-subtle rounded-xl shadow-lg z-50 overflow-hidden">
-                  <div className="flex items-center justify-between px-4 py-3 border-b border-border-subtle">
-                    <h3 className="text-sm font-semibold text-text-primary">Notifications</h3>
-                    {unreadCount > 0 && (
-                      <button
-                        className="text-xs text-accent-500 hover:text-accent-600"
-                        onClick={markAllAsRead}
-                      >
-                        Mark all as read
-                      </button>
-                    )}
-                  </div>
-                  <div className="max-h-72 overflow-y-auto">
-                    {notifications.length === 0 ? (
-                      <div className="px-4 py-6 text-center text-sm text-text-muted">
-                        No new notifications
-                      </div>
-                    ) : (
-                      notifications.map((event) => (
-                        <div
-                          key={event.id}
-                          className="px-4 py-3 border-b border-border-subtle last:border-0 hover:bg-surface-2 cursor-pointer transition-colors"
+                {isNotificationsOpen && (
+                  <div className="absolute right-0 mt-2 w-80 bg-surface-1 border border-border-subtle rounded-xl shadow-lg z-50 overflow-hidden">
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-border-subtle">
+                      <h3 className="text-sm font-semibold text-text-primary">Notifications</h3>
+                      {unreadCount > 0 && (
+                        <button
+                          className="text-xs text-accent-500 hover:text-accent-600"
+                          onClick={markAllAsRead}
                         >
-                          <div className="flex items-start gap-2">
-                            <span
-                              className={`mt-0.5 w-2 h-2 rounded-full flex-shrink-0 ${
-                                event.severity === 'critical'
-                                  ? 'bg-red-500'
-                                  : event.severity === 'high'
-                                  ? 'bg-orange-500'
-                                  : 'bg-yellow-500'
-                              }`}
-                            />
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm text-text-primary truncate">{event.title}</p>
-                              <p className="text-xs text-text-muted mt-0.5">
-                                {new Date(event.created_at).toLocaleString()}
-                              </p>
-                            </div>
-                          </div>
+                          Mark all as read
+                        </button>
+                      )}
+                    </div>
+                    <div className="max-h-72 overflow-y-auto">
+                      {notifications.length === 0 ? (
+                        <div className="px-4 py-6 text-center text-sm text-text-muted">
+                          No new notifications
                         </div>
-                      ))
-                    )}
+                      ) : (
+                        notifications.map((event) => (
+                          <Link
+                            key={event.id}
+                            to="/security/events"
+                            onClick={() => setIsNotificationsOpen(false)}
+                            className="block px-4 py-3 border-b border-border-subtle last:border-0 hover:bg-surface-2 transition-colors"
+                          >
+                            <div className="flex items-start gap-2">
+                              <span
+                                className={`mt-0.5 w-2 h-2 rounded-full flex-shrink-0 ${
+                                  event.severity === 'critical'
+                                    ? 'bg-red-500'
+                                    : event.severity === 'high'
+                                    ? 'bg-orange-500'
+                                    : 'bg-yellow-500'
+                                }`}
+                              />
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm text-text-primary truncate">{event.title}</p>
+                                <p className="text-xs text-text-muted mt-0.5">
+                                  {new Date(event.created_at).toLocaleString()}
+                                </p>
+                              </div>
+                            </div>
+                          </Link>
+                        ))
+                      )}
+                    </div>
+                    <div className="px-4 py-2 border-t border-border-subtle">
+                      <Link
+                        to="/security/events"
+                        className="flex items-center justify-center gap-1 text-xs text-accent-500 hover:text-accent-600"
+                        onClick={() => setIsNotificationsOpen(false)}
+                      >
+                        View all events
+                        <ChevronRight className="w-3 h-3" />
+                      </Link>
+                    </div>
                   </div>
-                  <div className="px-4 py-2 border-t border-border-subtle">
-                    <Link
-                      to="/security/events"
-                      className="flex items-center justify-center gap-1 text-xs text-accent-500 hover:text-accent-600"
-                      onClick={() => setIsNotificationsOpen(false)}
-                    >
-                      View all events
-                      <ChevronRight className="w-3 h-3" />
-                    </Link>
-                  </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
 
             {/* Profile */}
             <div className="relative" ref={profileRef}>
@@ -322,7 +228,7 @@ export function AppLayout() {
                 aria-label="Profile menu"
               >
                 <div className="w-8 h-8 bg-accent-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
-                  {user ? getInitials(user.name) : 'A'}
+                  {getInitials(user?.name ?? '')}
                 </div>
               </button>
 
@@ -331,15 +237,16 @@ export function AppLayout() {
                   <div className="px-4 py-3 border-b border-border-subtle">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 bg-accent-500 rounded-full flex items-center justify-center text-white text-base font-medium">
-                        {user ? getInitials(user.name) : 'A'}
+                        {getInitials(user?.name ?? '')}
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-semibold text-text-primary truncate">
-                          {user?.name || 'Admin User'}
+                          {user?.name}
                         </p>
                         <p className="text-xs text-text-muted truncate">
-                          {user?.email || 'admin@nexora.local'}
+                          {user?.email}
                         </p>
+                        <p className="text-xs text-text-muted capitalize">{user?.role ?? 'No role'}</p>
                       </div>
                     </div>
                   </div>
@@ -354,21 +261,11 @@ export function AppLayout() {
                       <User className="w-4 h-4" />
                       Profile
                     </button>
-                    <button
-                      className="w-full flex items-center gap-3 px-4 py-2 text-sm text-text-secondary hover:text-text-primary hover:bg-surface-2 transition-colors"
-                      onClick={() => {
-                        setIsProfileOpen(false);
-                        navigate('/settings');
-                      }}
-                    >
-                      <Settings className="w-4 h-4" />
-                      Settings
-                    </button>
                   </div>
                   <div className="border-t border-border-subtle py-1">
                     <button
-                      className="w-full flex items-center gap-3 px-4 py-2 text-sm text-red-500 hover:text-red-600 hover:bg-red-50 transition-colors"
-                      onClick={handleLogout}
+                      className="w-full flex items-center gap-3 px-4 py-2 text-sm text-red-500 hover:text-red-400 hover:bg-surface-2 transition-colors"
+                      onClick={() => void logout()}
                     >
                       <LogOut className="w-4 h-4" />
                       Sign out

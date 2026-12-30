@@ -1,227 +1,105 @@
-/**
- * AI Tools Page
- * 
- * Manage AI tools and execute them.
- */
+/** Displays and manages tools: saved kinds of data queries. */
 
-import { useEffect, useState } from 'react';
-import { Plus, Search } from 'lucide-react';
+import { useState } from 'react';
 import { useAI } from '../../app/providers/AIProvider';
+import { useAuth } from '../../app/providers/AuthProvider';
+import type { AITool, CreateToolRequest } from '../../core/types/ai';
+import type { AggregationResult } from '../../core/types/analytics';
 import { ToolCard } from '../../shared/components/ai';
-import { Button, Input, Modal } from '../../shared/components/ui';
-import type { CreateToolRequest, ToolCategory } from '../../core/types/ai';
+import {
+  AGGREGATIONS, dimensionsField, granularityField, metricField, rangeField, sourceField, toQuery, useDataSources,
+} from '../../shared/components/analytics/query';
+import { ResultView } from '../../shared/components/analytics/ResultView';
+import { RecordForm, type Field } from '../../shared/components/records';
+import { ErrorAlert, Modal, SearchableList } from '../../shared/components/ui';
+import { useAction } from '../../shared/hooks/useAction';
+import { useListFilters } from '../../shared/hooks/useListFilters';
+
+const FIELDS: Field[] = [
+  { name: 'name', label: 'Name', required: true, placeholder: 'query_database' },
+  { name: 'description', label: 'Description', type: 'textarea', required: true },
+  { name: 'enabled', label: 'Enabled', type: 'checkbox', initial: true },
+];
 
 export function AIToolsPage() {
-  const {
-    tools,
-    toolsTotal,
-    isLoadingTools,
-    loadTools,
-    createTool,
-    deleteTool,
-    executeTool,
-  } = useAI();
+  const { tools, createTool, updateTool, deleteTool, executeTool } = useAI();
+  const { can } = useAuth();
+  const canManage = can('ai.manage');
+  const { sources, error: sourcesError } = useDataSources();
+  const action = useAction();
+  const [search, setSearch] = useState('');
+  const [edited, setEdited] = useState<AITool | 'new' | null>(null);
+  const [executed, setExecuted] = useState<AITool | null>(null);
+  const [result, setResult] = useState<{ tool: AITool; data: AggregationResult; milliseconds: number } | null>(null);
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [isExecuteModalOpen, setIsExecuteModalOpen] = useState(false);
-  const [selectedToolId, setSelectedToolId] = useState<string>('');
-  const [formData, setFormData] = useState<CreateToolRequest>({
-    name: '',
-    description: '',
-    category: 'data_query',
-    parameters: [],
-    return_type: 'object',
-  });
-
-  useEffect(() => {
-    loadTools();
-  }, [loadTools]);
-
-  const handleCreate = async () => {
-    try {
-      await createTool(formData);
-      setIsCreateModalOpen(false);
-      setFormData({
-        name: '',
-        description: '',
-        category: 'data_query',
-        parameters: [],
-        return_type: 'object',
-      });
-    } catch (error) {
-      console.error('Failed to create tool:', error);
-    }
-  };
-
-  const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this tool?')) return;
-    
-    try {
-      await deleteTool(id);
-    } catch (error) {
-      console.error('Failed to delete tool:', error);
-    }
-  };
-
-  const handleExecute = async (id: string) => {
-    setSelectedToolId(id);
-    setIsExecuteModalOpen(true);
-  };
-
-  const handleToolExecution = async () => {
-    try {
-      const result = await executeTool(selectedToolId, {});
-      alert(`Tool executed successfully!\nExecution time: ${result.execution_time_ms}ms`);
-      setIsExecuteModalOpen(false);
-    } catch (error) {
-      console.error('Failed to execute tool:', error);
-    }
-  };
-
-  const filteredTools = tools.filter(tool =>
-    tool.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    tool.description.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  useListFilters(tools.load, { search });
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-text-primary">AI Tools</h1>
-          <p className="text-text-muted mt-1">
-            Manage and execute AI tools ({toolsTotal} total)
-          </p>
-        </div>
-        <Button onClick={() => setIsCreateModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
-          Create Tool
-        </Button>
-      </div>
-
-      {/* Search */}
-      <div className="flex items-center gap-4">
-        <div className="flex-1 max-w-md">
-          <Input
-            placeholder="Search tools..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            icon={<Search className="w-4 h-4" />}
+      <ErrorAlert message={action.error} onDismiss={action.clear} />
+      <SearchableList
+        list={tools}
+        title="AI Tools"
+        description="Queries to your data; every run is recorded"
+        noun="tools"
+        search={search}
+        onSearch={setSearch}
+        create={canManage ? { label: 'Create Tool', onClick: () => setEdited('new') } : undefined}
+      >
+        {(tool) => (
+          <ToolCard
+            key={tool.id}
+            tool={tool}
+            onExecute={can('ai.use') && tool.category === 'data_query' ? () => setExecuted(tool) : undefined}
+            {...(canManage && {
+              onEdit: () => setEdited(tool),
+              onDelete: () => {
+                if (confirm('Are you sure you want to delete this tool?')) void action.run(() => deleteTool(tool.id));
+              },
+            })}
           />
-        </div>
-      </div>
+        )}
+      </SearchableList>
 
-      {/* Tools Grid */}
-      {isLoadingTools ? (
-        <div className="flex items-center justify-center h-64">
-          <div className="text-text-muted">Loading tools...</div>
-        </div>
-      ) : filteredTools.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-64 bg-surface-1 border border-border-subtle rounded-lg">
-          <p className="text-text-muted mb-4">No tools found</p>
-          <Button onClick={() => setIsCreateModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
-            Create First Tool
-          </Button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredTools.map(tool => (
-            <ToolCard 
-              key={tool.id} 
-              tool={tool}
-              onDelete={() => handleDelete(tool.id)}
-              onExecute={() => handleExecute(tool.id)}
-            />
-          ))}
-        </div>
+      {edited && (
+        <RecordForm
+          title={edited === 'new' ? 'Create Tool' : 'Edit Tool'}
+          submitLabel={edited === 'new' ? 'Create Tool' : 'Save'}
+          fields={FIELDS}
+          record={edited === 'new' ? null : edited}
+          onClose={() => setEdited(null)}
+          onSubmit={(data) => (edited === 'new'
+            ? createTool({ ...data, category: 'data_query', return_type: 'object' } as CreateToolRequest)
+            : updateTool(edited.id, data))}
+        />
       )}
-
-      {/* Create Tool Modal */}
-      <Modal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-        title="Create Tool"
-        size="lg"
-      >
-        <div className="space-y-4">
-          <Input
-            label="Name"
-            value={formData.name}
-            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-            placeholder="query_database"
-          />
-          <div>
-            <label className="block text-sm font-medium text-text-primary mb-1">
-              Description
-            </label>
-            <textarea
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              placeholder="Tool description"
-              rows={3}
-              className="w-full px-3 py-2 bg-surface-2 border border-border-subtle rounded-lg text-text-primary focus:outline-none focus:border-accent-500"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-text-primary mb-1">
-              Category
-            </label>
-            <select
-              value={formData.category}
-              onChange={(e) => setFormData({ ...formData, category: e.target.value as ToolCategory })}
-              className="w-full px-3 py-2 bg-surface-2 border border-border-subtle rounded-lg text-text-primary focus:outline-none focus:border-accent-500"
-            >
-              <option value="data_query">Data Query</option>
-              <option value="analysis">Analysis</option>
-              <option value="visualization">Visualization</option>
-              <option value="export">Export</option>
-              <option value="notification">Notification</option>
-              <option value="automation">Automation</option>
-              <option value="custom">Custom</option>
-            </select>
-          </div>
-          <Input
-            label="Return Type"
-            value={formData.return_type}
-            onChange={(e) => setFormData({ ...formData, return_type: e.target.value })}
-            placeholder="object"
-          />
-          <div className="flex gap-3 pt-4">
-            <Button onClick={handleCreate} variant="primary" className="flex-1">
-              Create Tool
-            </Button>
-            <Button onClick={() => setIsCreateModalOpen(false)} variant="secondary" className="flex-1">
-              Cancel
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* Execute Tool Modal */}
-      <Modal
-        isOpen={isExecuteModalOpen}
-        onClose={() => setIsExecuteModalOpen(false)}
-        title="Execute Tool"
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-text-secondary">
-            Execute the selected tool with default parameters.
-          </p>
-          <div className="bg-surface-2 border border-border-subtle rounded-lg p-4">
-            <p className="text-xs text-text-muted mb-2">Tool:</p>
-            <p className="text-sm text-text-primary font-mono">
-              {tools.find(t => t.id === selectedToolId)?.name}
-            </p>
-          </div>
-          <div className="flex gap-3 pt-4">
-            <Button onClick={handleToolExecution} variant="primary" className="flex-1">
-              Execute
-            </Button>
-            <Button onClick={() => setIsExecuteModalOpen(false)} variant="secondary" className="flex-1">
-              Cancel
-            </Button>
-          </div>
-        </div>
-      </Modal>
+      {executed && (
+        <RecordForm
+          title={`Run ${executed.name}`}
+          submitLabel="Run"
+          fields={[
+            { ...sourceField(sources, ['metric', 'dimensions']), help: sourcesError ?? undefined },
+            { name: 'aggregation', label: 'Calculate', type: 'select', options: AGGREGATIONS, required: true, initial: 'count' },
+            metricField(sources),
+            dimensionsField(sources),
+            granularityField,
+            rangeField,
+          ]}
+          onClose={() => setExecuted(null)}
+          onSubmit={async (data) => {
+            const execution = await executeTool(executed.id, {
+              data_source: data.data_source, aggregation_type: data.aggregation, metric: data.metric, ...toQuery(data),
+            });
+            setResult({ tool: executed, data: execution.result as AggregationResult, milliseconds: execution.execution_time_ms });
+          }}
+        />
+      )}
+      {result && (
+        <Modal isOpen onClose={() => setResult(null)} title={result.tool.name} size="xl">
+          <ResultView result={result.data} title={result.tool.name} />
+          <p className="mt-2 text-xs text-text-muted">Took {result.milliseconds} ms</p>
+        </Modal>
+      )}
     </div>
   );
 }

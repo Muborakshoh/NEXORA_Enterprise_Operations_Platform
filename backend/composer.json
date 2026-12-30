@@ -6,21 +6,14 @@
     "license": "MIT",
     "require": {
         "php": "^8.4",
-        "aws/aws-sdk-php": "^3.300",
-        "barryvdh/laravel-dompdf": "^2.1",
-        "intervention/image": "^3.5",
-        "laravel/framework": "^11.0",
+        "ext-pdo_pgsql": "*",
+        "barryvdh/laravel-dompdf": "^3.1",
+        "laravel/framework": "^12.77",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^2.9",
         "maatwebsite/excel": "^3.1",
         "php-amqplib/php-amqplib": "^3.6",
-        "php-open-source-saver/jwt-auth": "^2.3",
-        "predis/predis": "^2.2",
-        "ramsey/uuid": "^4.7",
-        "spatie/laravel-activitylog": "^4.8",
-        "spatie/laravel-data": "^4.4",
-        "spatie/laravel-permission": "^6.4",
-        "spatie/laravel-query-builder": "^5.8",
+        "predis/predis": "^3.8.2",
         "vladimir-yuldashev/laravel-queue-rabbitmq": "^15.0"
     },
     "require-dev": {
@@ -31,9 +24,7 @@
         "nunomaduro/collision": "^8.1",
         "phpunit/phpunit": "^11.0",
         "spatie/laravel-ignition": "^2.4",
-        "larastan/larastan": "^2.9",
-        "pestphp/pest": "^3.0",
-        "pestphp/pest-plugin-laravel": "^3.0"
+        "larastan/larastan": "^3.0"
     },
     "autoload": {
         "psr-4": {
@@ -71,7 +62,7 @@
             "@php artisan test"
         ],
         "lint": "pint",
-        "stan": "phpstan analyse"
+        "stan": "phpstan analyse --memory-limit=1G"
     },
     "extra": {
         "laravel": {
@@ -83,7 +74,6 @@
         "preferred-install": "dist",
         "sort-packages": true,
         "allow-plugins": {
-            "pestphp/pest-plugin": true,
             "php-http/discovery": true
         }
     },

@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { Shield, AlertTriangle, Activity, Clock, CheckCircle, XCircle, Eye } from 'lucide-react';
+import { Shield, AlertTriangle, Activity, CheckCircle, Eye } from 'lucide-react';
 import type { SecurityEvent, AuditLog, UserSession, SuspiciousActivity } from '../../../core/types/security';
 
 interface SecurityEventCardProps {
@@ -72,9 +72,9 @@ export function SecurityEventCard({ event, onAcknowledge, onResolve, onFalsePosi
         </div>
       </div>
 
-      {(onAcknowledge || onResolve || onFalsePositive) && event.status === 'active' && (
+      {(onAcknowledge || onResolve || onFalsePositive) && ['active', 'acknowledged'].includes(event.status) && (
         <div className="mt-3 pt-3 border-t border-border-subtle flex gap-2">
-          {onAcknowledge && !event.acknowledged && (
+          {onAcknowledge && event.status === 'active' && (
             <button
               onClick={onAcknowledge}
               className="flex-1 px-3 py-1.5 text-xs bg-blue-500/10 text-blue-500 rounded hover:bg-blue-500/20 transition-colors"
@@ -110,17 +110,6 @@ interface AuditLogRowProps {
 }
 
 export function AuditLogRow({ log, onClick }: AuditLogRowProps) {
-  const getActionColor = (action: AuditLog['action']) => {
-    switch (action) {
-      case 'create': return 'text-green-500';
-      case 'update': return 'text-blue-500';
-      case 'delete': return 'text-red-500';
-      case 'login': return 'text-purple-500';
-      case 'logout': return 'text-gray-500';
-      default: return 'text-text-muted';
-    }
-  };
-
   return (
     <div 
       onClick={onClick}
@@ -228,7 +217,7 @@ export function SessionCard({ session, onRevoke }: SessionCardProps) {
         </div>
       </div>
 
-      {onRevoke && !session.is_current && (
+      {onRevoke && session.is_active && !session.is_current && (
         <div className="mt-3 pt-3 border-t border-border-subtle">
           <button
             onClick={onRevoke}

@@ -5,6 +5,7 @@
  */
 
 import { apiClient } from './client';
+import type { PageParams } from '../types/common';
 import type {
   AnalyticsDashboard,
   DashboardListResponse,
@@ -16,6 +17,7 @@ import type {
   CreateReportRequest,
   UpdateReportRequest,
   ReportFilters,
+  ReportFormat,
   ReportExecution,
   Export,
   ExportListResponse,
@@ -27,7 +29,10 @@ import type {
   UpdateAggregationRequest,
   AggregationFilters,
   AggregationResult,
+  TimeRange,
+  WidgetResult,
   DataSource,
+  DataSourceSchema,
   DataSourceListResponse,
   AnalyticsStats,
 } from '../types/analytics';
@@ -39,14 +44,20 @@ export const dashboardsApi = {
   /**
    * List dashboards with filters
    */
-  list: (filters?: DashboardFilters) =>
-    apiClient.get<DashboardListResponse>('/analytics/dashboards', { params: filters as any }),
+  list: (filters?: DashboardFilters & PageParams) =>
+    apiClient.get<DashboardListResponse>('/analytics/dashboards', { params: filters }),
 
   /**
    * Get dashboard by ID
    */
   get: (dashboardId: string) =>
     apiClient.get<AnalyticsDashboard>(`/analytics/dashboards/${dashboardId}`),
+
+  /**
+   * Current figures of the widgets
+   */
+  data: (dashboardId: string) =>
+    apiClient.get<{ widgets: WidgetResult[] }>(`/analytics/dashboards/${dashboardId}/data`),
 
   /**
    * Create new dashboard
@@ -80,8 +91,8 @@ export const reportsApi = {
   /**
    * List reports with filters
    */
-  list: (filters?: ReportFilters) =>
-    apiClient.get<ReportListResponse>('/analytics/reports', { params: filters as any }),
+  list: (filters?: ReportFilters & PageParams) =>
+    apiClient.get<ReportListResponse>('/analytics/reports', { params: filters }),
 
   /**
    * Get report by ID
@@ -110,7 +121,7 @@ export const reportsApi = {
   /**
    * Execute report
    */
-  execute: (reportId: string, format: string = 'json') =>
+  execute: (reportId: string, format: ReportFormat = 'json') =>
     apiClient.post<ReportExecution>(`/analytics/reports/${reportId}/execute`, { format }),
 
   /**
@@ -118,6 +129,12 @@ export const reportsApi = {
    */
   getExecution: (executionId: string) =>
     apiClient.get<ReportExecution>(`/analytics/report-executions/${executionId}`),
+
+  /**
+   * Download the file of a finished run
+   */
+  download: (executionId: string) =>
+    apiClient.get<Blob>(`/analytics/report-executions/${executionId}/download`, { responseType: 'blob' }),
 
   /**
    * Enable/disable report schedule
@@ -133,8 +150,8 @@ export const exportsApi = {
   /**
    * List exports with filters
    */
-  list: (filters?: ExportFilters) =>
-    apiClient.get<ExportListResponse>('/analytics/exports', { params: filters as any }),
+  list: (filters?: ExportFilters & PageParams) =>
+    apiClient.get<ExportListResponse>('/analytics/exports', { params: filters }),
 
   /**
    * Get export by ID
@@ -174,8 +191,8 @@ export const aggregationsApi = {
   /**
    * List aggregations with filters
    */
-  list: (filters?: AggregationFilters) =>
-    apiClient.get<AggregationListResponse>('/analytics/aggregations', { params: filters as any }),
+  list: (filters?: AggregationFilters & PageParams) =>
+    apiClient.get<AggregationListResponse>('/analytics/aggregations', { params: filters }),
 
   /**
    * Get aggregation by ID
@@ -204,14 +221,17 @@ export const aggregationsApi = {
   /**
    * Execute aggregation query
    */
-  execute: (aggregationId: string, timeRange?: any) =>
+  execute: (aggregationId: string, timeRange?: TimeRange) =>
     apiClient.post<AggregationResult>(`/analytics/aggregations/${aggregationId}/execute`, { timeRange }),
 
   /**
    * Get aggregation results
    */
-  getResults: (aggregationId: string, timeRange?: any) =>
-    apiClient.get<AggregationResult>(`/analytics/aggregations/${aggregationId}/results`, { params: timeRange }),
+  getResults: (aggregationId: string, timeRange?: TimeRange) =>
+    apiClient.get<AggregationResult>(`/analytics/aggregations/${aggregationId}/results`, {
+      // The endpoint takes the range flat: ?type=relative&amount=7&unit=days
+      params: timeRange && { type: timeRange.type, ...timeRange[timeRange.type] },
+    }),
 };
 
 /**
@@ -234,7 +254,7 @@ export const dataSourcesApi = {
    * Get data source schema
    */
   getSchema: (dataSourceId: string) =>
-    apiClient.get<any>(`/analytics/data-sources/${dataSourceId}/schema`),
+    apiClient.get<DataSourceSchema>(`/analytics/data-sources/${dataSourceId}/schema`),
 };
 
 /**

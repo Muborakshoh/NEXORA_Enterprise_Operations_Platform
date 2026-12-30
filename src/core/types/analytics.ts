@@ -10,7 +10,7 @@ export interface AnalyticsDashboard {
   id: string;
   organization_id: string;
   name: string;
-  description?: string;
+  description: string | null;
   widgets: DashboardWidget[];
   layout: DashboardLayout;
   is_default: boolean;
@@ -42,13 +42,16 @@ export type WidgetType =
 
 export interface WidgetConfig {
   data_source: string;
-  metric?: string;
+  metric?: string | null;
   dimensions?: string[];
   time_range?: TimeRange;
   aggregation?: AggregationType;
+  time_granularity?: TimeGranularity | null;
   filters?: Record<string, unknown>;
   display_options?: Record<string, unknown>;
 }
+
+export type TimeGranularity = 'minute' | 'hour' | 'day' | 'week' | 'month' | 'quarter' | 'year';
 
 export type AggregationType = 'sum' | 'avg' | 'count' | 'min' | 'max' | 'group_by';
 
@@ -97,17 +100,20 @@ export interface Report {
   id: string;
   organization_id: string;
   name: string;
-  description?: string;
+  description: string | null;
   type: ReportType;
   data_source: string;
   query: ReportQuery;
-  schedule?: ReportSchedule;
-  format: ReportFormat[];
-  recipients?: string[];
+  schedule: ReportSchedule | null;
+  format: ReportFormat[] | null;
   created_by: string;
   created_at: string;
   updated_at: string;
-  last_generated_at?: string;
+  last_generated_at: string | null;
+  /** Null when the schedule is off. */
+  next_run_at: string | null;
+  /** The latest runs, newest first. */
+  executions?: ReportExecution[];
 }
 
 export type ReportType = 'custom' | 'scheduled' | 'on_demand' | 'template';
@@ -118,9 +124,7 @@ export interface ReportQuery {
   filters?: ReportFilter[];
   time_range?: TimeRange;
   aggregation?: AggregationType;
-  group_by?: string[];
-  order_by?: { field: string; direction: 'asc' | 'desc' }[];
-  limit?: number;
+  time_granularity?: TimeGranularity | null;
 }
 
 export interface ReportFilter {
@@ -153,28 +157,27 @@ export interface CreateReportRequest {
   query: ReportQuery;
   schedule?: ReportSchedule;
   format?: ReportFormat[];
-  recipients?: string[];
 }
 
 export interface UpdateReportRequest {
   name?: string;
   description?: string;
   query?: ReportQuery;
-  schedule?: ReportSchedule;
+  /** Null takes the schedule away. */
+  schedule?: ReportSchedule | null;
   format?: ReportFormat[];
-  recipients?: string[];
 }
 
 export interface ReportExecution {
   id: string;
   report_id: string;
   status: 'pending' | 'running' | 'completed' | 'failed';
-  started_at: string;
-  completed_at?: string;
-  error?: string;
-  result_url?: string;
+  started_at: string | null;
+  completed_at: string | null;
+  error: string | null;
+  result_url: string | null;
   format: ReportFormat;
-  file_size?: number;
+  file_size: number | null;
 }
 
 // ─── Export Types ───────────────────────────────────────────────────────────
@@ -187,16 +190,18 @@ export interface Export {
   format: ExportFormat;
   status: ExportStatus;
   data_source: string;
-  filters?: Record<string, unknown>;
-  columns?: string[];
+  filters: Record<string, unknown> | null;
+  columns: string[] | null;
   created_by: string;
   created_at: string;
-  completed_at?: string;
-  download_url?: string;
-  file_size?: number;
-  expires_at?: string;
+  completed_at: string | null;
+  download_url: string | null;
+  file_size: number | null;
+  expires_at: string | null;
+  error: string | null;
 }
 
+/** Only 'data' can be created. */
 export type ExportType = 'data' | 'report' | 'dashboard' | 'custom';
 
 export type ExportFormat = 'csv' | 'excel' | 'pdf' | 'json' | 'xml';
@@ -223,13 +228,13 @@ export interface Aggregation {
   id: string;
   organization_id: string;
   name: string;
-  description?: string;
+  description: string | null;
   data_source: string;
   metric: string;
   aggregation_type: AggregationType;
-  dimensions?: string[];
-  filters?: Record<string, unknown>;
-  time_granularity?: 'minute' | 'hour' | 'day' | 'week' | 'month' | 'quarter' | 'year';
+  dimensions: string[] | null;
+  filters: Record<string, unknown> | null;
+  time_granularity: TimeGranularity | null;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -240,17 +245,25 @@ export interface AggregationResult {
   data: AggregationDataPoint[];
   metadata: {
     total_records: number;
-    time_range: TimeRange;
+    time_range: TimeRange | null;
+    truncated: boolean;
     generated_at: string;
   };
 }
 
 export interface AggregationDataPoint {
   timestamp?: string;
-  dimensions?: Record<string, string | number>;
+  dimensions?: Record<string, string | number | null>;
   value: number;
+  /** Money, to the cent. */
+  value_exact?: string;
   count?: number;
 }
+
+export type WidgetResult = { widget_id: string } & (
+  | (Omit<AggregationResult, 'aggregation_id'> & { error?: undefined })
+  | { error: string }
+);
 
 export interface AggregationListResponse {
   aggregations: Aggregation[];
@@ -265,7 +278,7 @@ export interface CreateAggregationRequest {
   aggregation_type: AggregationType;
   dimensions?: string[];
   filters?: Record<string, unknown>;
-  time_granularity?: 'minute' | 'hour' | 'day' | 'week' | 'month' | 'quarter' | 'year';
+  time_granularity?: TimeGranularity;
 }
 
 export interface UpdateAggregationRequest {
@@ -275,7 +288,7 @@ export interface UpdateAggregationRequest {
   aggregation_type?: AggregationType;
   dimensions?: string[];
   filters?: Record<string, unknown>;
-  time_granularity?: 'minute' | 'hour' | 'day' | 'week' | 'month' | 'quarter' | 'year';
+  time_granularity?: TimeGranularity;
 }
 
 // ─── Data Source Types ──────────────────────────────────────────────────────
@@ -299,6 +312,10 @@ export interface DataSourceSchema {
 export interface DataSourceField {
   name: string;
   type: 'string' | 'number' | 'boolean' | 'date' | 'datetime' | 'json';
+  /** dimension: to group by; measure: to add up; time: the time axis; attribute: only in exports and filters. */
+  role: 'dimension' | 'measure' | 'time' | 'attribute';
+  /** The id of another record. */
+  is_reference: boolean;
   description?: string;
   nullable: boolean;
 }
@@ -336,6 +353,7 @@ export interface ReportFilters {
 }
 
 export interface ExportFilters {
+  search?: string;
   type?: ExportType[];
   format?: ExportFormat[];
   status?: ExportStatus[];

@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+# The placeholder of the example commands. Only this exact word is let through.
+[[allowlists]]
+regexTarget = "secret"
+regexes = ['''^YOUR_TOKEN$''']

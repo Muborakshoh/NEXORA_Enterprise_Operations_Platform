@@ -55,9 +55,33 @@ class DashboardController extends Controller
         return $this->ok($this->orgModel($request, AnalyticsDashboard::class, $id));
     }
 
+    /** Current figures of every widget. One that cannot be shown carries an error instead. */
+    public function data(Request $request, string $id): JsonResponse
+    {
+        $dashboard = $this->orgModel($request, AnalyticsDashboard::class, $id);
+        $readable = $this->registry->idsFor($request->user());
+
+        $results = [];
+        foreach ($dashboard->widgets ?? [] as $widget) {
+            if (! in_array($widget['config']['data_source'] ?? null, $readable, true)) {
+                $results[] = ['widget_id' => $widget['id'], 'error' => 'You do not have access to this data source.'];
+
+                continue;
+            }
+            try {
+                $results[] = ['widget_id' => $widget['id']]
+                    + $this->engine->run($dashboard->organization_id, $this->specification($widget['config']));
+            } catch (ValidationException $e) {
+                $results[] = ['widget_id' => $widget['id'], 'error' => $e->getMessage()];
+            }
+        }
+
+        return $this->ok(['widgets' => $results]);
+    }
+
     public function store(Request $request): JsonResponse
     {
-        $data = $request->validate($this->rules(false));
+        $data = $request->validate($this->rules($request, false));
         $widgets = $data['widgets'] ?? [];
         $this->assertWidgetsRunnable($widgets);
 
@@ -90,7 +114,7 @@ class DashboardController extends Controller
     public function update(Request $request, string $id): JsonResponse
     {
         $dashboard = $this->orgModel($request, AnalyticsDashboard::class, $id);
-        $data = $request->validate($this->rules(true));
+        $data = $request->validate($this->rules($request, true));
 
         if (isset($data['widgets'])) {
             $this->assertWidgetsRunnable($data['widgets']);
@@ -133,6 +157,19 @@ class DashboardController extends Controller
             ->update(['is_default' => false]);
     }
 
+    private function specification(array $config): array
+    {
+        return [
+            'data_source' => $config['data_source'],
+            'metric' => $config['metric'] ?? null,
+            'aggregation_type' => $config['aggregation'] ?? 'count',
+            'dimensions' => $config['dimensions'] ?? [],
+            'filters' => $config['filters'] ?? [],
+            'time_range' => $config['time_range'] ?? null,
+            'time_granularity' => $config['time_granularity'] ?? null,
+        ];
+    }
+
     /** A widget must describe a query the engine can actually run. */
     private function assertWidgetsRunnable(array $widgets): void
     {
@@ -140,14 +177,7 @@ class DashboardController extends Controller
             $config = $widget['config'];
 
             try {
-                $this->engine->plan([
-                    'data_source' => $config['data_source'],
-                    'metric' => $config['metric'] ?? null,
-                    'aggregation_type' => $config['aggregation'] ?? 'count',
-                    'dimensions' => $config['dimensions'] ?? [],
-                    'filters' => $config['filters'] ?? [],
-                    'time_range' => $config['time_range'] ?? null,
-                ]);
+                $this->engine->plan($this->specification($config));
             } catch (ValidationException $e) {
                 throw ValidationException::withMessages([
                     "widgets.{$index}.config" => collect($e->errors())->flatten()->all(),
@@ -156,7 +186,7 @@ class DashboardController extends Controller
         }
     }
 
-    private function rules(bool $partial): array
+    private function rules(Request $request, bool $partial): array
     {
         $presence = $partial ? ['sometimes', 'required'] : ['required'];
 
@@ -173,12 +203,13 @@ class DashboardController extends Controller
             'widgets.*.type' => ['required', Rule::in(self::WIDGET_TYPES)],
             'widgets.*.title' => ['required', 'string', 'max:255'],
             'widgets.*.config' => ['required', 'array'],
-            'widgets.*.config.data_source' => ['required', Rule::in($this->registry->ids())],
+            'widgets.*.config.data_source' => ['required', Rule::in($this->registry->idsFor($request->user()))],
             'widgets.*.config.metric' => ['nullable', 'string', 'max:100'],
             'widgets.*.config.dimensions' => ['nullable', 'array', 'max:' . AggregationEngine::MAX_DIMENSIONS],
             'widgets.*.config.dimensions.*' => ['string', 'max:100'],
             'widgets.*.config.time_range' => ['nullable', 'array'],
             'widgets.*.config.aggregation' => ['nullable', Rule::in(AggregationEngine::AGGREGATIONS)],
+            'widgets.*.config.time_granularity' => ['nullable', Rule::in(AggregationEngine::GRANULARITIES)],
             'widgets.*.config.filters' => ['nullable', 'array'],
             'widgets.*.config.display_options' => ['nullable', 'array'],
             'widgets.*.position' => ['required', 'array'],

@@ -5,6 +5,7 @@
  */
 
 import { apiClient } from './client';
+import type { PageParams } from '../types/common';
 import type {
   SecurityEvent,
   SecurityEventListResponse,
@@ -30,17 +31,8 @@ export const securityEventsApi = {
   /**
    * List security events with filters
    */
-  list: (filters?: SecurityEventFilters & { limit?: number; offset?: number }) =>
-    apiClient
-      .get<{
-        data: { data: SecurityEvent[]; total: number };
-        meta?: { summary?: SecurityEventListResponse['summary'] };
-      }>('/security/events', { params: filters as any, envelope: true })
-      .then((body) => ({
-        events: body.data.data,
-        total: body.data.total,
-        summary: body.meta?.summary as SecurityEventListResponse['summary'],
-      })),
+  list: (filters?: SecurityEventFilters & PageParams) =>
+    apiClient.get<SecurityEventListResponse>('/security/events', { params: filters }),
 
   /**
    * Get security event by ID
@@ -74,8 +66,8 @@ export const auditLogApi = {
   /**
    * List audit logs with filters
    */
-  list: (filters?: AuditLogFilters & { limit?: number; offset?: number }) =>
-    apiClient.get<AuditLogListResponse>('/security/audit', { params: filters as any }),
+  list: (filters?: AuditLogFilters & PageParams) =>
+    apiClient.get<AuditLogListResponse>('/security/audit', { params: filters }),
 
   /**
    * Get audit log by ID
@@ -88,7 +80,7 @@ export const auditLogApi = {
    */
   export: (filters?: AuditLogFilters, format: 'csv' | 'json' = 'csv') =>
     apiClient.get<Blob>('/security/audit/export', { 
-      params: { ...filters, format } as any,
+      params: { ...filters, format },
       responseType: 'blob',
     }),
 };
@@ -100,8 +92,8 @@ export const sessionsApi = {
   /**
    * List user sessions with filters
    */
-  list: (filters?: UserSessionFilters & { limit?: number; offset?: number }) =>
-    apiClient.get<UserSessionListResponse>('/security/sessions', { params: filters as any }),
+  list: (filters?: UserSessionFilters & PageParams) =>
+    apiClient.get<UserSessionListResponse>('/security/sessions', { params: filters }),
 
   /**
    * Get session by ID
@@ -135,8 +127,8 @@ export const suspiciousActivityApi = {
   /**
    * List suspicious activities with filters
    */
-  list: (filters?: SuspiciousActivityFilters & { limit?: number; offset?: number }) =>
-    apiClient.get<SuspiciousActivityListResponse>('/security/suspicious', { params: filters as any }),
+  list: (filters?: SuspiciousActivityFilters & PageParams) =>
+    apiClient.get<SuspiciousActivityListResponse>('/security/suspicious', { params: filters }),
 
   /**
    * Get suspicious activity by ID

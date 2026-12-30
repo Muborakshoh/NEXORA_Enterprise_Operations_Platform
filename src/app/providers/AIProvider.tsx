@@ -4,7 +4,7 @@
  * Context provider for AI module state management.
  */
 
-import { createContext, useContext, useState, useEffect, type ReactNode, useCallback } from 'react';
+import { createContext, useContext, useState, type ReactNode, useCallback } from 'react';
 import { 
   assistantsApi, 
   toolsApi, 
@@ -15,26 +15,21 @@ import {
 } from '../../core/api/ai';
 import type {
   AIAssistant,
-  AssistantListResponse,
   CreateAssistantRequest,
   UpdateAssistantRequest,
   AssistantFilters,
-  AIConversation,
   AIMessage,
   AITool,
-  ToolListResponse,
   CreateToolRequest,
   UpdateToolRequest,
   ToolFilters,
   ToolExecution,
   AIAnalytics,
-  AnalyticsListResponse,
   CreateAnalyticsRequest,
   UpdateAnalyticsRequest,
   AnalyticsFilters,
   AnalyticsResult,
   AnomalyDetector,
-  AnomalyDetectorListResponse,
   CreateAnomalyDetectorRequest,
   UpdateAnomalyDetectorRequest,
   AnomalyDetectorFilters,
@@ -46,79 +41,48 @@ import type {
   RecommendationFilters,
   AIStats,
 } from '../../core/types/ai';
+import { usePagedList, type PagedList } from '../../shared/hooks/usePagedList';
 
 interface AIContextType {
   // Assistants
-  assistants: AIAssistant[];
-  assistantsTotal: number;
-  isLoadingAssistants: boolean;
-  assistantFilters: AssistantFilters;
-  setAssistantFilters: (filters: AssistantFilters) => void;
-  loadAssistants: (filters?: AssistantFilters) => Promise<void>;
+  assistants: PagedList<AIAssistant, AssistantFilters>;
   createAssistant: (data: CreateAssistantRequest) => Promise<AIAssistant>;
   updateAssistant: (id: string, data: UpdateAssistantRequest) => Promise<AIAssistant>;
   deleteAssistant: (id: string) => Promise<void>;
   sendMessage: (assistantId: string, message: string, conversationId?: string) => Promise<{ message: AIMessage; conversation_id: string }>;
 
   // Tools
-  tools: AITool[];
-  toolsTotal: number;
-  isLoadingTools: boolean;
-  toolFilters: ToolFilters;
-  setToolFilters: (filters: ToolFilters) => void;
-  loadTools: (filters?: ToolFilters) => Promise<void>;
+  tools: PagedList<AITool, ToolFilters>;
   createTool: (data: CreateToolRequest) => Promise<AITool>;
   updateTool: (id: string, data: UpdateToolRequest) => Promise<AITool>;
   deleteTool: (id: string) => Promise<void>;
   executeTool: (id: string, args: Record<string, unknown>) => Promise<ToolExecution>;
 
   // Analytics
-  analytics: AIAnalytics[];
-  analyticsTotal: number;
-  isLoadingAnalytics: boolean;
-  analyticsFilters: AnalyticsFilters;
-  setAnalyticsFilters: (filters: AnalyticsFilters) => void;
-  loadAnalytics: (filters?: AnalyticsFilters) => Promise<void>;
+  analytics: PagedList<AIAnalytics, AnalyticsFilters>;
   createAnalytics: (data: CreateAnalyticsRequest) => Promise<AIAnalytics>;
   updateAnalytics: (id: string, data: UpdateAnalyticsRequest) => Promise<AIAnalytics>;
   deleteAnalytics: (id: string) => Promise<void>;
   runAnalytics: (id: string) => Promise<AnalyticsResult>;
 
   // Anomaly Detection
-  detectors: AnomalyDetector[];
-  detectorsTotal: number;
-  isLoadingDetectors: boolean;
-  detectorFilters: AnomalyDetectorFilters;
-  setDetectorFilters: (filters: AnomalyDetectorFilters) => void;
-  loadDetectors: (filters?: AnomalyDetectorFilters) => Promise<void>;
+  detectors: PagedList<AnomalyDetector, AnomalyDetectorFilters>;
   createDetector: (data: CreateAnomalyDetectorRequest) => Promise<AnomalyDetector>;
   updateDetector: (id: string, data: UpdateAnomalyDetectorRequest) => Promise<AnomalyDetector>;
   deleteDetector: (id: string) => Promise<void>;
   toggleDetector: (id: string, enabled: boolean) => Promise<AnomalyDetector>;
 
   // Anomalies
-  anomalies: Anomaly[];
-  anomaliesTotal: number;
-  anomaliesSummary: AnomalyListResponse['summary'];
-  isLoadingAnomalies: boolean;
-  anomalyFilters: AnomalyFilters;
-  setAnomalyFilters: (filters: AnomalyFilters) => void;
-  loadAnomalies: (filters?: AnomalyFilters) => Promise<void>;
-  updateAnomalyStatus: (id: string, status: string) => Promise<Anomaly>;
+  anomalies: PagedList<Anomaly, AnomalyFilters, AnomalyListResponse['summary']>;
+  updateAnomalyStatus: (id: string, status: Anomaly['status']) => Promise<Anomaly>;
   resolveAnomaly: (id: string, resolution?: string) => Promise<Anomaly>;
 
   // Recommendations
-  recommendations: Recommendation[];
-  recommendationsTotal: number;
-  recommendationsSummary: RecommendationListResponse['summary'];
-  isLoadingRecommendations: boolean;
-  recommendationFilters: RecommendationFilters;
-  setRecommendationFilters: (filters: RecommendationFilters) => void;
-  loadRecommendations: (filters?: RecommendationFilters) => Promise<void>;
+  recommendations: PagedList<Recommendation, RecommendationFilters, RecommendationListResponse['summary']>;
   acceptRecommendation: (id: string) => Promise<Recommendation>;
   rejectRecommendation: (id: string, reason?: string) => Promise<Recommendation>;
   markImplemented: (id: string) => Promise<Recommendation>;
-  refreshRecommendations: () => Promise<RecommendationListResponse>;
+  refreshRecommendations: () => Promise<void>;
 
   // Statistics
   aiStats: AIStats | null;
@@ -142,33 +106,19 @@ interface AIProviderProps {
 
 export function AIProvider({ children }: AIProviderProps) {
   // Assistants state
-  const [assistants, setAssistants] = useState<AIAssistant[]>([]);
-  const [assistantsTotal, setAssistantsTotal] = useState(0);
-  const [isLoadingAssistants, setIsLoadingAssistants] = useState(false);
-  const [assistantFilters, setAssistantFilters] = useState<AssistantFilters>({});
+  const assistants = usePagedList(assistantsApi.list, (answer) => answer.assistants);
 
   // Tools state
-  const [tools, setTools] = useState<AITool[]>([]);
-  const [toolsTotal, setToolsTotal] = useState(0);
-  const [isLoadingTools, setIsLoadingTools] = useState(false);
-  const [toolFilters, setToolFilters] = useState<ToolFilters>({});
+  const tools = usePagedList(toolsApi.list, (answer) => answer.tools);
 
   // Analytics state
-  const [analytics, setAnalytics] = useState<AIAnalytics[]>([]);
-  const [analyticsTotal, setAnalyticsTotal] = useState(0);
-  const [isLoadingAnalytics, setIsLoadingAnalytics] = useState(false);
-  const [analyticsFilters, setAnalyticsFilters] = useState<AnalyticsFilters>({});
+  const analytics = usePagedList(aiAnalyticsApi.list, (answer) => answer.analytics);
 
   // Detectors state
-  const [detectors, setDetectors] = useState<AnomalyDetector[]>([]);
-  const [detectorsTotal, setDetectorsTotal] = useState(0);
-  const [isLoadingDetectors, setIsLoadingDetectors] = useState(false);
-  const [detectorFilters, setDetectorFilters] = useState<AnomalyDetectorFilters>({});
+  const detectors = usePagedList(anomalyApi.listDetectors, (answer) => answer.detectors);
 
   // Anomalies state
-  const [anomalies, setAnomalies] = useState<Anomaly[]>([]);
-  const [anomaliesTotal, setAnomaliesTotal] = useState(0);
-  const [anomaliesSummary, setAnomaliesSummary] = useState<AnomalyListResponse['summary']>({
+  const anomalies = usePagedList(anomalyApi.listAnomalies, (answer) => answer.anomalies, {
     total: 0,
     detected: 0,
     investigating: 0,
@@ -176,55 +126,36 @@ export function AIProvider({ children }: AIProviderProps) {
     resolved: 0,
     false_positive: 0,
   });
-  const [isLoadingAnomalies, setIsLoadingAnomalies] = useState(false);
-  const [anomalyFilters, setAnomalyFilters] = useState<AnomalyFilters>({});
 
   // Recommendations state
-  const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
-  const [recommendationsTotal, setRecommendationsTotal] = useState(0);
-  const [recommendationsSummary, setRecommendationsSummary] = useState<RecommendationListResponse['summary']>({
+  const recommendations = usePagedList(recommendationsApi.list, (answer) => answer.recommendations, {
     total: 0,
     new: 0,
     accepted: 0,
     rejected: 0,
     implemented: 0,
   });
-  const [isLoadingRecommendations, setIsLoadingRecommendations] = useState(false);
-  const [recommendationFilters, setRecommendationFilters] = useState<RecommendationFilters>({});
 
   // Statistics state
   const [aiStats, setAIStats] = useState<AIStats | null>(null);
   const [isLoadingStats, setIsLoadingStats] = useState(false);
 
   // Assistants methods
-  const loadAssistants = useCallback(async (filters?: AssistantFilters) => {
-    setIsLoadingAssistants(true);
-    try {
-      const response = await assistantsApi.list(filters);
-      setAssistants(response.assistants);
-      setAssistantsTotal(response.total);
-    } finally {
-      setIsLoadingAssistants(false);
-    }
-  }, []);
-
   const createAssistant = async (data: CreateAssistantRequest) => {
     const assistant = await assistantsApi.create(data);
-    setAssistants(prev => [...prev, assistant]);
-    setAssistantsTotal(prev => prev + 1);
+    await assistants.reload();
     return assistant;
   };
 
   const updateAssistant = async (id: string, data: UpdateAssistantRequest) => {
     const assistant = await assistantsApi.update(id, data);
-    setAssistants(prev => prev.map(a => a.id === id ? assistant : a));
+    await assistants.reload();
     return assistant;
   };
 
   const deleteAssistant = async (id: string) => {
     await assistantsApi.delete(id);
-    setAssistants(prev => prev.filter(a => a.id !== id));
-    setAssistantsTotal(prev => prev - 1);
+    await assistants.reload();
   };
 
   const sendMessage = async (assistantId: string, message: string, conversationId?: string) => {
@@ -232,34 +163,21 @@ export function AIProvider({ children }: AIProviderProps) {
   };
 
   // Tools methods
-  const loadTools = useCallback(async (filters?: ToolFilters) => {
-    setIsLoadingTools(true);
-    try {
-      const response = await toolsApi.list(filters);
-      setTools(response.tools);
-      setToolsTotal(response.total);
-    } finally {
-      setIsLoadingTools(false);
-    }
-  }, []);
-
   const createTool = async (data: CreateToolRequest) => {
     const tool = await toolsApi.create(data);
-    setTools(prev => [...prev, tool]);
-    setToolsTotal(prev => prev + 1);
+    await tools.reload();
     return tool;
   };
 
   const updateTool = async (id: string, data: UpdateToolRequest) => {
     const tool = await toolsApi.update(id, data);
-    setTools(prev => prev.map(t => t.id === id ? tool : t));
+    await tools.reload();
     return tool;
   };
 
   const deleteTool = async (id: string) => {
     await toolsApi.delete(id);
-    setTools(prev => prev.filter(t => t.id !== id));
-    setToolsTotal(prev => prev - 1);
+    await tools.reload();
   };
 
   const executeTool = async (id: string, args: Record<string, unknown>) => {
@@ -267,135 +185,89 @@ export function AIProvider({ children }: AIProviderProps) {
   };
 
   // Analytics methods
-  const loadAnalytics = useCallback(async (filters?: AnalyticsFilters) => {
-    setIsLoadingAnalytics(true);
-    try {
-      const response = await aiAnalyticsApi.list(filters);
-      setAnalytics(response.analytics);
-      setAnalyticsTotal(response.total);
-    } finally {
-      setIsLoadingAnalytics(false);
-    }
-  }, []);
-
   const createAnalytics = async (data: CreateAnalyticsRequest) => {
-    const analytics = await aiAnalyticsApi.create(data);
-    setAnalytics(prev => [...prev, analytics]);
-    setAnalyticsTotal(prev => prev + 1);
-    return analytics;
+    const saved = await aiAnalyticsApi.create(data);
+    await analytics.reload();
+    return saved;
   };
 
   const updateAnalytics = async (id: string, data: UpdateAnalyticsRequest) => {
-    const analytics = await aiAnalyticsApi.update(id, data);
-    setAnalytics(prev => prev.map(a => a.id === id ? analytics : a));
-    return analytics;
+    const saved = await aiAnalyticsApi.update(id, data);
+    await analytics.reload();
+    return saved;
   };
 
   const deleteAnalytics = async (id: string) => {
     await aiAnalyticsApi.delete(id);
-    setAnalytics(prev => prev.filter(a => a.id !== id));
-    setAnalyticsTotal(prev => prev - 1);
+    await analytics.reload();
   };
 
   const runAnalytics = async (id: string) => {
-    return await aiAnalyticsApi.run(id);
+    const result = await aiAnalyticsApi.run(id);
+    // Its last_run_at has changed.
+    await analytics.reload();
+    return result;
   };
 
   // Detectors methods
-  const loadDetectors = useCallback(async (filters?: AnomalyDetectorFilters) => {
-    setIsLoadingDetectors(true);
-    try {
-      const response = await anomalyApi.listDetectors(filters);
-      setDetectors(response.detectors);
-      setDetectorsTotal(response.total);
-    } finally {
-      setIsLoadingDetectors(false);
-    }
-  }, []);
-
   const createDetector = async (data: CreateAnomalyDetectorRequest) => {
     const detector = await anomalyApi.createDetector(data);
-    setDetectors(prev => [...prev, detector]);
-    setDetectorsTotal(prev => prev + 1);
+    await detectors.reload();
     return detector;
   };
 
   const updateDetector = async (id: string, data: UpdateAnomalyDetectorRequest) => {
     const detector = await anomalyApi.updateDetector(id, data);
-    setDetectors(prev => prev.map(d => d.id === id ? detector : d));
+    await detectors.reload();
     return detector;
   };
 
   const deleteDetector = async (id: string) => {
     await anomalyApi.deleteDetector(id);
-    setDetectors(prev => prev.filter(d => d.id !== id));
-    setDetectorsTotal(prev => prev - 1);
+    await detectors.reload();
   };
 
   const toggleDetector = async (id: string, enabled: boolean) => {
     const detector = await anomalyApi.toggleDetector(id, enabled);
-    setDetectors(prev => prev.map(d => d.id === id ? detector : d));
+    await detectors.reload();
     return detector;
   };
 
   // Anomalies methods
-  const loadAnomalies = useCallback(async (filters?: AnomalyFilters) => {
-    setIsLoadingAnomalies(true);
-    try {
-      const response = await anomalyApi.listAnomalies(filters);
-      setAnomalies(response.anomalies);
-      setAnomaliesTotal(response.total);
-      setAnomaliesSummary(response.summary);
-    } finally {
-      setIsLoadingAnomalies(false);
-    }
-  }, []);
-
-  const updateAnomalyStatus = async (id: string, status: string) => {
+  const updateAnomalyStatus = async (id: string, status: Anomaly['status']) => {
     const anomaly = await anomalyApi.updateAnomalyStatus(id, status);
-    setAnomalies(prev => prev.map(a => a.id === id ? anomaly : a));
+    await anomalies.reload();
     return anomaly;
   };
 
   const resolveAnomaly = async (id: string, resolution?: string) => {
     const anomaly = await anomalyApi.resolveAnomaly(id, resolution);
-    setAnomalies(prev => prev.map(a => a.id === id ? anomaly : a));
+    await anomalies.reload();
     return anomaly;
   };
 
   // Recommendations methods
-  const loadRecommendations = useCallback(async (filters?: RecommendationFilters) => {
-    setIsLoadingRecommendations(true);
-    try {
-      const response = await recommendationsApi.list(filters);
-      setRecommendations(response.recommendations);
-      setRecommendationsTotal(response.total);
-      setRecommendationsSummary(response.summary);
-    } finally {
-      setIsLoadingRecommendations(false);
-    }
-  }, []);
-
   const acceptRecommendation = async (id: string) => {
     const recommendation = await recommendationsApi.accept(id);
-    setRecommendations(prev => prev.map(r => r.id === id ? recommendation : r));
+    await recommendations.reload();
     return recommendation;
   };
 
   const rejectRecommendation = async (id: string, reason?: string) => {
     const recommendation = await recommendationsApi.reject(id, reason);
-    setRecommendations(prev => prev.map(r => r.id === id ? recommendation : r));
+    await recommendations.reload();
     return recommendation;
   };
 
   const markImplemented = async (id: string) => {
     const recommendation = await recommendationsApi.markImplemented(id);
-    setRecommendations(prev => prev.map(r => r.id === id ? recommendation : r));
+    await recommendations.reload();
     return recommendation;
   };
 
   const refreshRecommendations = async () => {
-    return await recommendationsApi.refresh();
+    await recommendationsApi.refresh();
+    await recommendations.reload();
   };
 
   // Statistics methods
@@ -412,11 +284,6 @@ export function AIProvider({ children }: AIProviderProps) {
   const value: AIContextType = {
     // Assistants
     assistants,
-    assistantsTotal,
-    isLoadingAssistants,
-    assistantFilters,
-    setAssistantFilters,
-    loadAssistants,
     createAssistant,
     updateAssistant,
     deleteAssistant,
@@ -424,11 +291,6 @@ export function AIProvider({ children }: AIProviderProps) {
 
     // Tools
     tools,
-    toolsTotal,
-    isLoadingTools,
-    toolFilters,
-    setToolFilters,
-    loadTools,
     createTool,
     updateTool,
     deleteTool,
@@ -436,11 +298,6 @@ export function AIProvider({ children }: AIProviderProps) {
 
     // Analytics
     analytics,
-    analyticsTotal,
-    isLoadingAnalytics,
-    analyticsFilters,
-    setAnalyticsFilters,
-    loadAnalytics,
     createAnalytics,
     updateAnalytics,
     deleteAnalytics,
@@ -448,11 +305,6 @@ export function AIProvider({ children }: AIProviderProps) {
 
     // Anomaly Detection
     detectors,
-    detectorsTotal,
-    isLoadingDetectors,
-    detectorFilters,
-    setDetectorFilters,
-    loadDetectors,
     createDetector,
     updateDetector,
     deleteDetector,
@@ -460,23 +312,11 @@ export function AIProvider({ children }: AIProviderProps) {
 
     // Anomalies
     anomalies,
-    anomaliesTotal,
-    anomaliesSummary,
-    isLoadingAnomalies,
-    anomalyFilters,
-    setAnomalyFilters,
-    loadAnomalies,
     updateAnomalyStatus,
     resolveAnomaly,
 
     // Recommendations
     recommendations,
-    recommendationsTotal,
-    recommendationsSummary,
-    isLoadingRecommendations,
-    recommendationFilters,
-    setRecommendationFilters,
-    loadRecommendations,
     acceptRecommendation,
     rejectRecommendation,
     markImplemented,
