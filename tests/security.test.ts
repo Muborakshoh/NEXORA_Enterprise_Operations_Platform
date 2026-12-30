@@ -2,7 +2,7 @@
  * Unit Tests for Security Utilities
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   sanitize,
   RateLimiter,
@@ -31,7 +31,12 @@ describe('Security Utilities', () => {
       });
 
       it('should remove event handlers', () => {
-        expect(sanitize.string('<div onclick="alert()">test</div>')).toBe('<div>test</div>');
+        expect(sanitize.string('<div onclick="alert()">test</div>')).toBe('test');
+        expect(sanitize.string('onclick="alert()" test')).toBe('"alert()" test');
+      });
+
+      it('should not leave angle brackets from malformed tags', () => {
+        expect(sanitize.string('<<b>script>alert(1)')).not.toMatch(/[<>]/);
       });
 
       it('should trim whitespace', () => {
@@ -157,6 +162,7 @@ describe('Security Utilities', () => {
 
       vi.advanceTimersByTime(1000);
 
+      expect(limiter.getRemaining('user1')).toBe(1);
       expect(limiter.isAllowed('user1')).toBe(true);
 
       vi.useRealTimers();

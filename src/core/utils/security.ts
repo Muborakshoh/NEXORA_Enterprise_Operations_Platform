@@ -61,7 +61,8 @@ export const sanitize = {
    */
   string(input: string): string {
     return input
-      .replace(/[<>]/g, '') // Remove HTML tags
+      .replace(/<\/?[a-z][^>]*>/gi, '') // Remove HTML tags
+      .replace(/[<>]/g, '') // Remove leftover angle brackets
       .replace(/javascript:/gi, '') // Remove javascript: protocol
       .replace(/on\w+=/gi, '') // Remove event handlers
       .trim();
@@ -97,7 +98,8 @@ export const sanitize = {
    */
   email(input: string): string {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return emailRegex.test(input) ? input.toLowerCase().trim() : '';
+    const email = input.trim().toLowerCase();
+    return emailRegex.test(email) ? email : '';
   },
 
   /**
@@ -146,7 +148,7 @@ export class RateLimiter {
     const now = Date.now();
     const record = this.requests.get(key);
 
-    if (!record || now > record.resetTime) {
+    if (!record || now >= record.resetTime) {
       this.requests.set(key, {
         count: 1,
         resetTime: now + this.config.windowMs,
@@ -167,7 +169,7 @@ export class RateLimiter {
    */
   getRemaining(key: string): number {
     const record = this.requests.get(key);
-    if (!record) return this.config.maxRequests;
+    if (!record || Date.now() >= record.resetTime) return this.config.maxRequests;
     return Math.max(0, this.config.maxRequests - record.count);
   }
 
@@ -184,7 +186,7 @@ export class RateLimiter {
   cleanup(): void {
     const now = Date.now();
     for (const [key, record] of this.requests.entries()) {
-      if (now > record.resetTime) {
+      if (now >= record.resetTime) {
         this.requests.delete(key);
       }
     }
@@ -485,7 +487,7 @@ export class SecurityCheck {
    * Check if running in secure context
    */
   static isSecureContext(): boolean {
-    return window.isSecureContext;
+    return window.isSecureContext === true;
   }
 
   /**

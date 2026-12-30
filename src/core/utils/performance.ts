@@ -4,7 +4,7 @@
  * Utilities for optimizing application performance.
  */
 
-import React, { useEffect, useRef, useCallback, useMemo, useState } from 'react';
+import React, { useEffect, useRef, useCallback, useMemo } from 'react';
 
 /**
  * Debounce hook for expensive operations
@@ -33,11 +33,20 @@ export function useThrottle<T>(value: T, interval: number): T {
   const lastExecuted = useRef(Date.now());
 
   useEffect(() => {
-    const now = Date.now();
-    if (now - lastExecuted.current >= interval) {
-      lastExecuted.current = now;
+    const emit = () => {
+      lastExecuted.current = Date.now();
       setThrottledValue(value);
+    };
+
+    const remaining = interval - (Date.now() - lastExecuted.current);
+    if (remaining <= 0) {
+      emit();
+      return;
     }
+
+    // Trailing edge: without it the last value inside the window would be lost.
+    const handler = setTimeout(emit, remaining);
+    return () => clearTimeout(handler);
   }, [value, interval]);
 
   return throttledValue;

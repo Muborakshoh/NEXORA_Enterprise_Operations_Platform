@@ -51,11 +51,13 @@ export function LoginPage() {
           )}
 
           <div>
-            <label className="block text-sm font-medium text-text-primary mb-2">
+            <label htmlFor="email" className="block text-sm font-medium text-text-primary mb-2">
               Email
             </label>
             <input
+              id="email"
               type="email"
+              autoComplete="username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full px-3 py-2 bg-surface-2 border border-border-subtle rounded-lg text-text-primary focus:outline-none focus:border-accent-500"
@@ -65,11 +67,13 @@ export function LoginPage() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-text-primary mb-2">
+            <label htmlFor="password" className="block text-sm font-medium text-text-primary mb-2">
               Password
             </label>
             <input
+              id="password"
               type="password"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="w-full px-3 py-2 bg-surface-2 border border-border-subtle rounded-lg text-text-primary focus:outline-none focus:border-accent-500"

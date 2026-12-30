@@ -20,7 +20,8 @@ export interface AIAssistant {
   updated_at: string;
 }
 
-export type AIModel = 'gpt-4' | 'gpt-3.5-turbo' | 'claude-3' | 'gemini-pro' | 'custom';
+/** Provider model ID. Loaded dynamically from the provider, so it is an open set. */
+export type AIModel = string;
 
 export type AICapability = 
   | 'chat'

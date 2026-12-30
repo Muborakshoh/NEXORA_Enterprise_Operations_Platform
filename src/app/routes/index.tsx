@@ -5,7 +5,7 @@
  * Uses ProtectedRoute for authentication and authorization.
  */
 
-import { createBrowserRouter, Outlet, Navigate } from 'react-router-dom';
+import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { AppLayout } from '../../layouts/AppLayout';
 import { DashboardPage } from '../../pages/DashboardPage';
 import { LoginPage } from '../../pages/LoginPage';
@@ -29,7 +29,7 @@ import { ProtectedRoute } from '../../shared/components/ProtectedRoute';
 
 export const router = createBrowserRouter([
   {
-    element: <AppLayout><Outlet /></AppLayout>,
+    element: <AppLayout />,
     children: [
       // Auth (public)
       { path: '/login', element: <LoginPage /> },

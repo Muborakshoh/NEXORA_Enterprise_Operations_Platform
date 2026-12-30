@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { Shield, AlertTriangle, Activity, Clock, CheckCircle, XCircle, Eye } from 'lucide-react';
+import { Shield, AlertTriangle, Activity, CheckCircle, Eye } from 'lucide-react';
 import type { SecurityEvent, AuditLog, UserSession, SuspiciousActivity } from '../../../core/types/security';
 
 interface SecurityEventCardProps {
@@ -110,17 +110,6 @@ interface AuditLogRowProps {
 }
 
 export function AuditLogRow({ log, onClick }: AuditLogRowProps) {
-  const getActionColor = (action: AuditLog['action']) => {
-    switch (action) {
-      case 'create': return 'text-green-500';
-      case 'update': return 'text-blue-500';
-      case 'delete': return 'text-red-500';
-      case 'login': return 'text-purple-500';
-      case 'logout': return 'text-gray-500';
-      default: return 'text-text-muted';
-    }
-  };
-
   return (
     <div 
       onClick={onClick}

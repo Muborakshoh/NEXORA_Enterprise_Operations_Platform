@@ -4,7 +4,7 @@
  * Context provider for Security module state management.
  */
 
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, type ReactNode } from 'react';
 import { 
   securityEventsApi, 
   auditLogApi, 
@@ -18,7 +18,6 @@ import type {
   SecurityEventListResponse,
   SecurityEventFilters,
   AuditLog,
-  AuditLogListResponse,
   AuditLogFilters,
   UserSession,
   UserSessionListResponse,
@@ -28,7 +27,6 @@ import type {
   SuspiciousActivityFilters,
   SecurityStats,
   SecurityRule,
-  SecurityRuleListResponse,
 } from '../../core/types/security';
 
 interface SecurityContextType {

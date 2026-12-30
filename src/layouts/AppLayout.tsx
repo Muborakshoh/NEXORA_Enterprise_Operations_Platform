@@ -5,22 +5,16 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, User, LogOut, Settings, ChevronRight } from 'lucide-react';
 import { apiClient } from '../core/api/client';
-import { Outlet } from 'react-router-dom';
+import { securityEventsApi } from '../core/api/security';
+import type { SecurityEvent } from '../core/types/security';
 
 interface AppUser {
   id: string;
   name: string;
   email: string;
-}
-
-interface SecurityEvent {
-  id: string;
-  title: string;
-  severity: string;
-  created_at: string;
 }
 
 function getPageTitle(pathname: string): string {
@@ -67,8 +61,7 @@ export function AppLayout() {
   // Load user
   const loadUser = useCallback(async () => {
     try {
-      const response = await apiClient.get<AppUser>('/auth/user');
-      setUser(response.data);
+      setUser(await apiClient.get<AppUser>('/auth/user'));
     } catch {
       // User not authenticated, redirect to login
     }
@@ -77,11 +70,10 @@ export function AppLayout() {
   // Load notifications (critical + high security events)
   const loadNotifications = useCallback(async () => {
     try {
-      const response = await apiClient.get<{ events: SecurityEvent[] }>(
-        '/security/events?severity=critical,high&per_page=5'
-      );
-      setNotifications(response.data.events || []);
-      setUnreadCount(response.data.events?.length || 0);
+      const { events } = await securityEventsApi.list({ severity: ['critical', 'high'] });
+      const latest = events.slice(0, 5);
+      setNotifications(latest);
+      setUnreadCount(latest.length);
     } catch {
       setNotifications([]);
       setUnreadCount(0);

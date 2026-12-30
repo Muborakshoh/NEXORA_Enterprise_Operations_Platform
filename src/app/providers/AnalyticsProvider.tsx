@@ -4,7 +4,7 @@
  * Context provider for Analytics module state management.
  */
 
-import { createContext, useContext, useState, useEffect, type ReactNode, useCallback } from 'react';
+import { createContext, useContext, useState, type ReactNode, useCallback } from 'react';
 import { 
   dashboardsApi, 
   reportsApi, 
@@ -15,28 +15,23 @@ import {
 } from '../../core/api/analytics';
 import type {
   AnalyticsDashboard,
-  DashboardListResponse,
   CreateDashboardRequest,
   UpdateDashboardRequest,
   DashboardFilters,
   Report,
-  ReportListResponse,
   CreateReportRequest,
   UpdateReportRequest,
   ReportFilters,
   ReportExecution,
   Export,
-  ExportListResponse,
   CreateExportRequest,
   ExportFilters,
   Aggregation,
-  AggregationListResponse,
   CreateAggregationRequest,
   UpdateAggregationRequest,
   AggregationFilters,
   AggregationResult,
   DataSource,
-  DataSourceListResponse,
   AnalyticsStats,
 } from '../../core/types/analytics';
 

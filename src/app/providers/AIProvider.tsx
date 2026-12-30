@@ -4,7 +4,7 @@
  * Context provider for AI module state management.
  */
 
-import { createContext, useContext, useState, useEffect, type ReactNode, useCallback } from 'react';
+import { createContext, useContext, useState, type ReactNode, useCallback } from 'react';
 import { 
   assistantsApi, 
   toolsApi, 
@@ -15,26 +15,21 @@ import {
 } from '../../core/api/ai';
 import type {
   AIAssistant,
-  AssistantListResponse,
   CreateAssistantRequest,
   UpdateAssistantRequest,
   AssistantFilters,
-  AIConversation,
   AIMessage,
   AITool,
-  ToolListResponse,
   CreateToolRequest,
   UpdateToolRequest,
   ToolFilters,
   ToolExecution,
   AIAnalytics,
-  AnalyticsListResponse,
   CreateAnalyticsRequest,
   UpdateAnalyticsRequest,
   AnalyticsFilters,
   AnalyticsResult,
   AnomalyDetector,
-  AnomalyDetectorListResponse,
   CreateAnomalyDetectorRequest,
   UpdateAnomalyDetectorRequest,
   AnomalyDetectorFilters,

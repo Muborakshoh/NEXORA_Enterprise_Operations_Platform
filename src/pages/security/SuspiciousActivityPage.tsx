@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import { Search, Shield } from 'lucide-react';
 import { useSecurity } from '../../app/providers/SecurityProvider';
 import { SuspiciousActivityCard } from '../../shared/components/security';
-import { Button, Input } from '../../shared/components/ui';
+import { Input } from '../../shared/components/ui';
 import type { SuspiciousActivityType, SuspiciousActivityStatus } from '../../core/types/security';
 
 export function SuspiciousActivityPage() {

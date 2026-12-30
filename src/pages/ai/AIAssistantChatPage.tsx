@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react';
 import { Send, Bot, User } from 'lucide-react';
 import { useAI } from '../../app/providers/AIProvider';
-import { Button, Input } from '../../shared/components/ui';
+import { Button } from '../../shared/components/ui';
 import type { AIMessage } from '../../core/types/ai';
 
 export function AIAssistantChatPage() {
